@@ -176,6 +176,8 @@ class lbrmt_2d {
         inline int match_id(int i,int j,int k,int id);
         /** Return the ref_map object index in the mmap that matches the object ID for fbase. */
         inline int match_base_id(int k,int id);
+        /** Append a ref_map object to the mmap list of a node, growing the list if it is full. */
+        inline int push_ref_map(int k,const ref_map &rmap);
         /** A smoothed Heaviside function with a transition region. */
         inline double heaviside(double phi);
         /** A smoothed delta function with a transition region. */

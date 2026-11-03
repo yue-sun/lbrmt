@@ -82,12 +82,10 @@ void lbrmt_2d::init_remap() {
         for(int i=0;i<nxb;i++) {
             int k=j*nxb+i;
 
-            // Initialize mmap to default values
-            // Make resolve_overflow() call consistent with empty mmap list
+            // Start from an empty mmap list
             fbase[k].counter_mmap=0;
-            fbase[k].max_mmap=0;
 
-            // Loop oer all solid objects, q: object ID
+            // Loop over all solid objects, q: object ID
             for(int q=0;q<nobjs;q++) {
                 object *o=of_list[q]->obj;
                 // Initialize the obj_field and objects
@@ -100,17 +98,9 @@ void lbrmt_2d::init_remap() {
                 o->pre_stress_setup(0.);
                 o->transform(x,y,XX,YY); // (x,y) world space, (X,Y) object space
                 double phi=o->phi(XX,YY);
-                // Create ref_map if within the blur zone
-                if(phi<(epsilon<2.?4.*epsilon:2.*epsilon)) {
-                    // Initially allocate length of 2 for the mmap array
-                    // Since assumed all solids are not overlapping, only 1 ref_map is present
-                    if(fbase[k].counter_mmap<1) fbase[k].mmap=new ref_map[4];
-                    // Store world space reference map
-                    fbase[k].mmap[fbase[k].counter_mmap]=ref_map(x,y,phi,q,epsilon);
-                    // Increment counter of mmap and set the maximum array length
-                    fbase[k].counter_mmap+=1;
-                    fbase[k].max_mmap=4;
-                }
+                // Create ref_map if within the blur zone, storing the world space reference map
+                // Nearby objects can share a node, so the mmap list grows as needed
+                if(phi<(epsilon<2.?4.*epsilon:2.*epsilon)) push_ref_map(k,ref_map(x,y,phi,q,epsilon));
             }
         }
     }
@@ -1323,25 +1313,8 @@ inline void lbrmt_2d::build_layer(int i,int j,int k,int ll,std::vector<int> &l,i
         }
     // Case 2: no mmap exists or matching
     } else {
-        int d=fbase[k].counter_mmap++;
-        // Case 2.1: max_length can store one more ref_map
-        if(d+1<fbase[k].max_mmap) {
-            // Create a new ref_map at the end
-            fbase[k].mmap[d]=ref_map(10000.,10000.,100.,id,epsilon);
-        // Case 2.2: max_length cannot store one more ref_map
-        } else {
-            // Allocate more memory by doubling max_mmap
-            int omax_mmap=fbase[k].max_mmap;            // Old max_mmap
-            int nmax_mmap=(omax_mmap>0)?omax_mmap<<1:4; // New (doubled) max_mmap
-            // Create a new array twice the length of the old one
-            ref_map* nmmap=new ref_map[nmax_mmap];
-            // Copy the old array to the new one
-            memcpy((void*)nmmap,(void*)fbase[k].mmap,sizeof(ref_map)*omax_mmap);
-            nmmap[d]=ref_map(10000.,10000.,100.,id,epsilon);
-            delete [] fbase[k].mmap;
-            fbase[k].mmap=nmmap;
-            fbase[k].max_mmap=nmax_mmap;
-        }
+        // Create a new ref_map at the end, growing the mmap list if it is full
+        int d=push_ref_map(k,ref_map(10000.,10000.,100.,id,epsilon));
         fbase[k].mmap[d].cc=ll;
         // Add to current list, turn on reset flag
         l.push_back(k);
@@ -1651,6 +1624,27 @@ inline int lbrmt_2d::match_base_id(int k,int id) {
     }
     // TODO: better way to detect not matching
     return nobjs;
+}
+
+/** Append a ref_map object to the mmap list of a node, doubling the list length when it is full.
+ * The ref_map objects are copied by assignment, since the class is not trivially copyable.
+ * \param[in] k the index of the node in the fbase array.
+ * \param[in] rmap the ref_map object to append.
+ * \return the index of the new ref_map object in the mmap list. */
+inline int lbrmt_2d::push_ref_map(int k,const ref_map &rmap) {
+    lattice &node=fbase[k];
+    if(node.counter_mmap==node.max_mmap) {
+        // Allocate more memory by doubling max_mmap
+        int nmax_mmap=node.max_mmap>0?node.max_mmap<<1:4;
+        ref_map* nmmap=new ref_map[nmax_mmap];
+        // Copy the existing ref_map objects to the new array
+        for(int q=0;q<node.counter_mmap;q++) nmmap[q]=node.mmap[q];
+        delete [] node.mmap;
+        node.mmap=nmmap;
+        node.max_mmap=nmax_mmap;
+    }
+    node.mmap[node.counter_mmap]=rmap;
+    return node.counter_mmap++;
 }
 
 /** A smoothed Heaviside function with a transition region.
