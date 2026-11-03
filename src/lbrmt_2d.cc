@@ -77,6 +77,14 @@ void lbrmt_2d::add_object(object *o,mat_const *mc,int oid) {
 
 /** Initialize reference map for solid nodes. */
 void lbrmt_2d::init_remap() {
+    // Initialize the obj_field and objects once, before the parallel loop, since these calls
+    // write to the shared object
+    for(int q=0;q<nobjs;q++) {
+        object *o=of_list[q]->obj;
+        o->start(*this,of_list[q]);
+        o->pre_stress_setup(0.);
+    }
+
 #pragma omp parallel for
     for(int j=0;j<nyb;j++) {
         for(int i=0;i<nxb;i++) {
@@ -88,14 +96,11 @@ void lbrmt_2d::init_remap() {
             // Loop over all solid objects, q: object ID
             for(int q=0;q<nobjs;q++) {
                 object *o=of_list[q]->obj;
-                // Initialize the obj_field and objects
-                o->start(*this,of_list[q]);
                 // Initialize the reference map fields to be the identity map
                 double x=ax+i-1.5;
-                double y=ay+j-1.5;                
+                double y=ay+j-1.5;
                 // Initialize the level set values
                 double XX,YY;
-                o->pre_stress_setup(0.);
                 o->transform(x,y,XX,YY); // (x,y) world space, (X,Y) object space
                 double phi=o->phi(XX,YY);
                 // Create ref_map if within the blur zone, storing the world space reference map
@@ -1677,7 +1682,7 @@ inline double lbrmt_2d::delta(double phi) {
 void lbrmt_2d::diag_count_ref_map() {
     int count_ref_map=0;
     int count_max_mmap=0;
-#pragma omp parallel for
+#pragma omp parallel for reduction(+:count_ref_map,count_max_mmap)
     for(int j=0;j<ny;j++) {
         for(int i=0;i<nx;i++) {
             int k=j*nxb+i;

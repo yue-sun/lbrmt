@@ -186,11 +186,8 @@ int main(int argc,char **argv) {
     long nanoseconds=wall_end.tv_nsec-wall_begin.tv_nsec;
     double wall_time=seconds+nanoseconds*1e-9;                        // Wall time
     double cpu_time=double(cpu_end-cpu_begin)/double(CLOCKS_PER_SEC); // CPU time
-    int num_threads;
-#pragma omp parallel
-    {
-        num_threads=omp_get_num_threads();
-    }
+    // Number of threads that the parallel regions use
+    int num_threads=omp_get_max_threads();
            
     printf("End simulation successfully!\n"
            "==========================================================================\n"
