@@ -51,6 +51,20 @@ class lattice {
         /** Average of the inverse of detF. */
         double avg_invdetF;
 
+        /** Instantiate class object with every field set to zero and an empty mmap array, so that
+         * no routine reads uninitialized memory (e.g. delete [] mmap when the array is first grown,
+         * or total_lambda in equilibrium() before total_solid_fraction() has run). */
+        lattice() : obs(false), mmap(NULL), counter_mmap(0), max_mmap(0) {
+            rho=ux=uy=0.;
+            f0=f1=f2=f3=f4=f5=f6=f7=f8=0.;
+            feq0=feq1=feq2=feq3=feq4=feq5=feq6=feq7=feq8=0.;
+            F0=F1=F2=F3=F4=F5=F6=F7=F8=0.;
+            fc0=fc1=fc2=fc3=fc4=fc5=fc6=fc7=fc8=0.;
+            Fx=Fy=ss=0.;
+            sla=slb=slc=sld=0.;
+            sba=sbb=sbc=sbd=0.;
+            total_lambda=invdetF_left=invdetF_bottom=total_detF=avg_invdetF=0.;
+        }
         /** Destroy function. */
         virtual ~lattice() {}
 

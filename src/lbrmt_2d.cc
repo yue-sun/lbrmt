@@ -35,10 +35,10 @@ lbrmt_2d::lbrmt_2d(double rho_f_,double Re_,double tau_,double epsilon_,
     rho_f(rho_f_), Re(Re_), tau(tau_), nu((tau-0.5)/3.), epsilon(epsilon_),
     nx(nx_), nxb(nx+4), ny(ny_), nyb(ny+4), ax(ax_), bx(bx_), ay(ay_), by(by_),
     bctype(bctype_), ux0(ux0_), uy0(uy0_), nobjs(nobjs_), time(0.), counter_ov(0), 
-    fbase(new lattice[nxb*nyb]), f(fbase+2*nxb+2), obs(new bool[nxb*nyb]), of_list(new obj_field*[nobjs]) {
+    fbase(new lattice[nxb*nyb]), f(fbase+2*nxb+2), obs(new bool[nxb*nyb]()), of_list(new obj_field*[nobjs]) {
     // Set up output directory
     set_dir(outdir_,outdir_mmap_);
-    // Set up rigid obstacles boolean array
+    // Set up rigid obstacles boolean array (value-initialized to no obstacles above)
     if(obsfile_!=NULL) {
         FILE *fb=safe_fopen(obsfile_,"rb");
         safe_fread(obs,sizeof(bool),nxb*nyb,fb,"obstacles");
