@@ -46,8 +46,6 @@ class lattice {
         double total_lambda;
         /** Left and bottom determinant of inverse of deformation gradient. */
         double invdetF_left,invdetF_bottom;
-        /** Total determinant of deformation gradient. */
-        double total_detF;
         /** Average of the inverse of detF. */
         double avg_invdetF;
 
@@ -63,7 +61,7 @@ class lattice {
             Fx=Fy=ss=0.;
             sla=slb=slc=sld=0.;
             sba=sbb=sbc=sbd=0.;
-            total_lambda=invdetF_left=invdetF_bottom=total_detF=avg_invdetF=0.;
+            total_lambda=invdetF_left=invdetF_bottom=avg_invdetF=0.;
         }
         /** Destroy function. */
         virtual ~lattice() {}
