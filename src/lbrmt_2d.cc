@@ -744,7 +744,8 @@ void lbrmt_2d::equilibrium() {
                 sum_detF/=lambda;
             }
             if(lambda>0.) {
-                double rho_t=sum_rho_s+(1.-lambda)*rho_f;
+                // Target density; where solids overlap (lambda>1) there is no fluid share
+                double rho_t=lambda>1.?sum_rho_s:sum_rho_s+(1.-lambda)*rho_f;
                 drho=rho_t-rho_f;
             }
             
