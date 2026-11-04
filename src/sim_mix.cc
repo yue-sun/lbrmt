@@ -243,14 +243,14 @@ int main(int argc,char **argv) {
     // Start measuring time
     printf("Start simulation:\n");
     struct timespec wall_begin,wall_end;
-    clock_gettime(CLOCK_REALTIME, &wall_begin);                       // Begin wall time
+    clock_gettime(CLOCK_MONOTONIC,&wall_begin);                       // Begin wall time
     clock_t cpu_begin=clock();                                        // Begin CPU clock tick
     // Run simulaton
     fsi.solve(niters,nout+1,bctype,fx_fluid,fy_fluid);
     // Run simulaton with timing
     // fsi.solve_time(niters,nout+1,bctype,fx_fluid,fy_fluid);
     // Stop measuring time and calculate the elapsed time
-    clock_gettime(CLOCK_REALTIME,&wall_end);                          // End wall time
+    clock_gettime(CLOCK_MONOTONIC,&wall_end);                         // End wall time
     clock_t cpu_end=clock();                                          // End CPU clock tick
     long seconds=wall_end.tv_sec-wall_begin.tv_sec;
     long nanoseconds=wall_end.tv_nsec-wall_begin.tv_nsec;
