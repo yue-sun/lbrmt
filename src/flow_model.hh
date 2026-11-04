@@ -8,10 +8,10 @@
 /** Compute the exact solution for Taylor–Green vortex decay.
  * \param[in] t simulation time.
  * \param[in] (x,y) the current position.
- * \param[in] scale scaling factor for convergence study.
+ * \param[in] scale the grid scale ny/40, which divides the initial velocity 0.04.
  * \param[in,out] rho fluid density.
  * \param[in,out] (ux,uy) the velocity. */
-void lbrmt_2d::taylor_green(double t,double x,double y,int scale,double &rho,double &ux,double &uy) {
+void lbrmt_2d::taylor_green(double t,double x,double y,double scale,double &rho,double &ux,double &uy) {
     // Set constants
     double u0=0.04/scale;               // Initial velocity scale
     double kx=2.*M_PI/nx,ky=2.*M_PI/ny; // Components of wave factor

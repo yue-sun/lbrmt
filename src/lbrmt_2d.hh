@@ -118,7 +118,7 @@ class lbrmt_2d {
         /** Lid-driven cavity boundary conditions for lbm variables. */
         void ldc_lbm();
         /** Taylor–Green vortex for lbm variables. */
-        void taylor_green(double t,double x,double y,int scale,double &rho,double &ux,double &uy);
+        void taylor_green(double t,double x,double y,double scale,double &rho,double &ux,double &uy);
         
         /***************************** Post-processing routine *******************************/
         /** Set output directory. */

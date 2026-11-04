@@ -177,7 +177,8 @@ void lbrmt_2d::init_hydro(double rho,double macro_ux,double macro_uy,double fx_f
             if(bctype==8) {
                 double x=ax+i-1.5;
                 double y=ay+j-1.5;
-                int scale=ny/40;
+                // Real-valued grid scale
+                double scale=ny/40.;
                 taylor_green(0.,x,y,scale,rho_h,ux_h,uy_h);
             }
             // Initialize hydro variables of each node

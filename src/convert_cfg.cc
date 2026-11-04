@@ -128,6 +128,11 @@ void convert_cfg(const char* infile,char* &outdir,char* &outdir_mmap,
         fprintf(stderr,"Value of bctype %d is not supported: use 0, 3, 4, 7 or 8\n",bctype);
         exit(1);
     }
+    // The Taylor–Green vortex scales its velocity by ny/40
+    if(bctype==8&&ny<40) {
+        fprintf(stderr,"bctype 8 (Taylor–Green vortex) needs ny of at least 40, not %d\n",ny);
+        exit(1);
+    }
     // The solver writes nout+1 equally-spaced frames, every niters/nout steps
     if(nout<1) fatal_error("nout must be at least 1",1);
     if(niters<nout) fatal_error("niters must be at least nout",1);
