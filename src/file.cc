@@ -5,12 +5,16 @@
 #include "file.hh"
 
 /** Open a file, and check the return value to ensure that the operation was successful.
+ * If not successful, print an error message and exit.
  * \param[in] filename the file to open.
  * \param[in] mode the cstdio fopen mode to use.
  * \return the file handle. */
 FILE* safe_fopen(const char* filename,const char* mode) {
     FILE *temp=fopen(filename,mode);
-    if(temp==NULL) fprintf(stderr,"Error opening file \"%s\"\n",filename);
+    if(temp==NULL) {
+        fprintf(stderr,"Error opening file \"%s\"\n",filename);
+        exit(1);
+    }
     return temp;
 }
 
