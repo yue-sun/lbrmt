@@ -67,7 +67,7 @@ inline void lbrmt_2d::regress_solve(int niters,int nout,int bctype,double fx_flu
     // The phases of lbrmt_2d::solve, in its order
     const int nphases=12;
     const char *names[nphases]={"remap","extrap","total_solid_fraction","compute_stress",
-        "force_density","equilibrium","force","collide","bc","stream","obstacle","hydro"};
+        "force_density","equilibrium","force","collide","bc","stream","hydro","obstacle"};
     double phase_time[nphases];
     for(int p=0;p<nphases;p++) phase_time[p]=0.;
     double t0,t1,wall0=omp_get_wtime();
@@ -83,8 +83,8 @@ inline void lbrmt_2d::regress_solve(int niters,int nout,int bctype,double fx_flu
         REGRESS_TIMED(7,collide())
         REGRESS_TIMED(8,bc(bctype))
         REGRESS_TIMED(9,stream())
-        REGRESS_TIMED(10,obstacle())
-        REGRESS_TIMED(11,hydro())
+        REGRESS_TIMED(10,hydro())
+        REGRESS_TIMED(11,obstacle())
 #undef REGRESS_TIMED
         time+=1.0;
     }

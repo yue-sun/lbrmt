@@ -97,9 +97,9 @@ class lbrmt_2d {
         void force();
         /** Set the boundary conditions. */
         void bc(int bctype);
-        /** Move populations along D2Q9 directions. */
+        /** Move populations along D2Q9 directions, with halfway bounce-back at obstacles. */
         void stream();
-        /** Add obstacle. */
+        /** Hold rigid obstacle nodes at rest. */
         void obstacle();
         /** Main solve routine, writing nout+1 frames, frame f at step f*niters/nout rounded down. */
         void solve(int niters,int nout,int bctype,double fx_fluid=0.,double fy_fluid=0.);

@@ -899,8 +899,8 @@ void lbrmt_2d::bc(int bctype) {
     }
 }
 
-/** Stream post-collision populations along D2Q9 directions.
- *  Temporary storage of streamed populations in f_eq. */
+/** Stream post-collision populations along D2Q9 directions, with halfway bounce-back at
+ *  rigid obstacles. Temporary storage of streamed populations in f_eq. */
 void lbrmt_2d::stream() {
 #pragma omp parallel for
     for(int j=0;j<ny;j++) {
@@ -916,37 +916,34 @@ void lbrmt_2d::stream() {
             f[k].feq6=f[k-nxb+1].f6;
             f[k].feq7=f[k+nxb+1].f7;
             f[k].feq8=f[k+nxb-1].f8;
+            // Halfway bounce-back: the population leaving towards an obstacle comes back reversed
+            if(!f[k].obs) {
+                if(f[k+1].obs) f[k].feq3=f[k].f1;
+                if(f[k+nxb].obs) f[k].feq4=f[k].f2;
+                if(f[k-1].obs) f[k].feq1=f[k].f3;
+                if(f[k-nxb].obs) f[k].feq2=f[k].f4;
+                if(f[k+1+nxb].obs) f[k].feq7=f[k].f5;
+                if(f[k-1+nxb].obs) f[k].feq8=f[k].f6;
+                if(f[k-1-nxb].obs) f[k].feq5=f[k].f7;
+                if(f[k+1-nxb].obs) f[k].feq6=f[k].f8;
+            }
         }
     }
 #pragma omp parallel for
     for(int j=0;j<ny;j++) for(int i=0;i<nx;i++) f[j*nxb+i].update_f();
 }
 
-/** Add obstacles. */
+/** Hold rigid obstacle nodes at rest; the no-slip condition is the bounce-back in stream(). */
 void lbrmt_2d::obstacle() {
-    // Impose no-slip one grid next to the obstacle boundary
-    // No need to behave like bc(), i.e. this function happens after streaming
 #pragma omp parallel for
     for(int j=0;j<ny;j++) {
         for(int i=0;i<nx;i++) {
             int k=j*nxb+i;
-
-            if(f[k+1].obs) f[k].feq3=f[k].f1;
-            if(f[k+nxb].obs) f[k].feq4=f[k].f2;
-            if(f[k-1].obs) f[k].feq1=f[k].f3;
-            if(f[k-nxb].obs) f[k].feq2=f[k].f4;
-            if(f[k+1+nxb].obs) f[k].feq7=f[k].f5;
-            if(f[k-1+nxb].obs) f[k].feq8=f[k].f6;
-            if(f[k-1-nxb].obs) f[k].feq5=f[k].f7;
-            if(f[k+1-nxb].obs) f[k].feq6=f[k].f8;
-
             if(f[k].obs) {
                 f[k].ux=0.;f[k].uy=0.;
             }
         }
     }
-#pragma omp parallel for
-    for(int j=0;j<ny;j++) for(int i=0;i<nx;i++) f[j*nxb+i].update_f();
 }
 
 /** Initialization function called in the main routine.
@@ -961,8 +958,8 @@ void lbrmt_2d::initialize(double rho_f,double macro_ux,double macro_uy,int bctyp
     init_hydro(rho_f,macro_ux,macro_uy,fx_fluid,fy_fluid);
     equilibrium();
     init_pop();
+    // Obstacle nodes start at rest (init_hydro()); no bounce-back before the first stream()
     bc(bctype);
-    obstacle();
 }
 
 /** Main solver to step forward in time using the 2D LBRMT.
@@ -987,8 +984,8 @@ void lbrmt_2d::solve(int niters,int nout,int bctype,double fx_fluid,double fy_fl
         collide();
         bc(bctype);
         stream();
-        obstacle();
         hydro();
+        obstacle();
         // diag_total_rho();
         if(fr<=nout&&t==frame_step(fr,niters,nout)) output(fr++);
         time+=1.0;
