@@ -82,8 +82,21 @@ $(exedir)/sim_mix: $(srcdir)/sim_mix.cc $(objdir)/libf2d.a
 $(objdir)/%.o: $(srcdir)/%.cc
 	$(cxx) $(cflags) -c -o $@ $<
 
+# Bitwise regression check (tests/regress/regress.sh): builds the working tree and REF, a git ref
+# or a directory holding src/, runs CASES and compares the final states, e.g.
+# make regress REF=main THREADS="1 6 18"
+REF ?= HEAD
+THREADS ?= 1 6
+FORCED_THREADS ?= 6
+CASES ?= ldc settle settlec mix rotate crowd4
+KEEP_ORDER ?=
+regress:
+	REGRESS_CXX='$(cxx)' REGRESS_CFLAGS='$(cflags)' REF='$(REF)' THREADS='$(THREADS)' \
+	FORCED_THREADS='$(FORCED_THREADS)' CASES='$(CASES)' REGRESS_KEEP_ORDER='$(KEEP_ORDER)' \
+	./tests/regress/regress.sh
+
 # A Makefile target to remove all the built files
 clean:
 	rm -rf $(execs) $(objs) libf2d.a $(objdir) $(exedir)
 
-.PHONY: clean all depend
+.PHONY: clean all depend regress
