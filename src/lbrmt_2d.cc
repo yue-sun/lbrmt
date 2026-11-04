@@ -451,9 +451,9 @@ void lbrmt_2d::total_solid_fraction() {
     }
 }
 
-/** Calculate all stress for all solid nodes, on the edges with an endpoint in a blur zone; the edges
- * on the right and top walls are not built. Where solids overlap, an edge's stress is divided by the
- * edge's total solid fraction (Eq. 31). */
+/** Calculate all stress for all solid nodes, on the edges with an endpoint in a blur zone, including
+ * the edges on all four walls. Where solids overlap, an edge's stress is divided by the edge's total
+ * solid fraction (Eq. 31). */
 void lbrmt_2d::compute_stress() {
     // Perform any object-specific calculations prior to the stress computation
     for(int q=0;q<nobjs;q++) {
@@ -462,8 +462,11 @@ void lbrmt_2d::compute_stress() {
     }
 
 #pragma omp parallel for
-    for(int j=0;j<ny;j++) {
-        for(int i=0;i<nx;i++) {
+    for(int j=0;j<=ny;j++) {
+        for(int i=0;i<=nx;i++) {
+            // The buffer column i=nx builds only left edges and the row j=ny only bottom edges
+            bool has_left=j<ny,has_bottom=i<nx;
+            if(!has_left&&!has_bottom) continue;
             int k=j*nxb+i;
 
             // Total solid fraction of the left and bottom edges (Eq. 31)
@@ -471,8 +474,8 @@ void lbrmt_2d::compute_stress() {
             if(f[k].counter_mmap>1) {
                 for(int q=0;q<f[k].counter_mmap;q++) {
                     ref_map &rmap_center=f[k].mmap[q];
-                    if(edge_in_blur<true>(i,j,k,rmap_center)) weight_left+=edge_weight<true>(i,j,k,rmap_center);
-                    if(edge_in_blur<false>(i,j,k,rmap_center)) weight_bottom+=edge_weight<false>(i,j,k,rmap_center);
+                    if(has_left&&edge_in_blur<true>(i,j,k,rmap_center)) weight_left+=edge_weight<true>(i,j,k,rmap_center);
+                    if(has_bottom&&edge_in_blur<false>(i,j,k,rmap_center)) weight_bottom+=edge_weight<false>(i,j,k,rmap_center);
                 }
             }
 
@@ -481,8 +484,8 @@ void lbrmt_2d::compute_stress() {
                 ref_map &rmap_center=f[k].mmap[q];
 
                 // Build the edges with an endpoint in the blur zone
-                bool build_left=edge_in_blur<true>(i,j,k,rmap_center);
-                bool build_bottom=edge_in_blur<false>(i,j,k,rmap_center);
+                bool build_left=has_left&&edge_in_blur<true>(i,j,k,rmap_center);
+                bool build_bottom=has_bottom&&edge_in_blur<false>(i,j,k,rmap_center);
                 if(!build_left&&!build_bottom) continue;
                 int id=rmap_center.id;
                 object *o=of_list[id]->obj;
@@ -793,7 +796,7 @@ void lbrmt_2d::collide() {
 
 /** Add the external force density to account for forces acting on the fluid nodes (e.g. gravity, pressure gradient)
  * and the force density for forces acting on the solid nodes (e.g. external force, solid stress).
- * Only bctype 3 repels solids from the walls; the right and top wall edges carry no stress.
+ * Only bctype 3 repels solids from the walls.
  * \param[in] fx_fluid the x component of external force density on the fluid nodes.
  * \param[in] fy_fluid the y component of external force density on the fluid nodes.
  * \param[in] bctype the type of boundary conditions. */
