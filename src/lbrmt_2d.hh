@@ -160,6 +160,10 @@ class lbrmt_2d {
         int *counter_mmap_before;
         /** Number of (k,id) pairs handled by the last extrap() call. */
         int extrap_count;
+        /** Copy constructor, not defined: a copy would free the owned arrays twice. */
+        lbrmt_2d(const lbrmt_2d &other);
+        /** Copy assignment, not defined, like the copy constructor. */
+        lbrmt_2d& operator=(const lbrmt_2d &other);
         /** Second-order ENO upwinding method. */
         inline double eno2(double v0,double v1,double v2,double v3);
         /** Test whether a node can still join an extrapolation layer for an object. */
