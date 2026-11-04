@@ -18,8 +18,11 @@ static inline bool finite_value(double x) {
     return x-x==0.;
 }
 
-/** Number of (k,id) pairs per extrap() thread. */
-static const int extrap_nodes_per_thread=4000;
+/** Number of (k,id) pairs per extrap() thread; -DLBRMT_EXTRAP_NODES_PER_THREAD=1 removes the cap. */
+#ifndef LBRMT_EXTRAP_NODES_PER_THREAD
+#define LBRMT_EXTRAP_NODES_PER_THREAD 4000
+#endif
+static const int extrap_nodes_per_thread=LBRMT_EXTRAP_NODES_PER_THREAD;
 
 /** Construct to the lbrmt class.
  * \param[in] rho_f_ the fluid density.
