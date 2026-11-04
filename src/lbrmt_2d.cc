@@ -244,19 +244,10 @@ void lbrmt_2d::remap() {
         for(int i=0;i<nxb;i++) {
             int k=j*nxb+i;
 
-            // Loop over each object in mmap for one node
+            // Label each ref_map solid or fluid from the level set value relabel() set
             for(int q=0;q<fbase[k].counter_mmap;q++) {
                 ref_map &rmap=fbase[k].mmap[q];
-                int id=rmap.id;
-                object *o=of_list[id]->obj;
-                double xx,yy;
-                o->transform(rmap.X,rmap.Y,xx,yy); // (rmap.X,rmap.Y) world space, (xx,yy) object space
-                double phi=o->phi(xx,yy);
-                // Update the level set value
-                rmap.phi=phi;
                 rmap.cc=rmap.phi<0.?0:-1;
-                // Update solid fraction lambda of each object
-                rmap.solid_fraction();
                 // Reset extrapolation flag for the next extrapolation
                 rmap.extrap_reset=0;
             }
@@ -420,6 +411,28 @@ void lbrmt_2d::extrap() {
             for(int p=0;p<p_max;p++) {
                 int k=layer_list[2*p],id=layer_list[2*p+1],i=k%nxb,j=k/nxb;
                 set_layer(i,j,k,id);
+            }
+        }
+    }
+
+    // Relabel with the level set of the new reference map (Algorithm 1, line 8)
+    relabel();
+}
+
+/** Re-evaluate the level set and solid fraction of every ref_map from its reference map
+ * (Algorithm 1, line 8); remap() relabels cc from them at the next step. */
+void lbrmt_2d::relabel() {
+#pragma omp parallel for
+    for(int j=0;j<nyb;j++) {
+        for(int i=0;i<nxb;i++) {
+            int k=j*nxb+i;
+            for(int q=0;q<fbase[k].counter_mmap;q++) {
+                ref_map &rmap=fbase[k].mmap[q];
+                object *o=of_list[rmap.id]->obj;
+                double xx,yy;
+                o->transform(rmap.X,rmap.Y,xx,yy); // (rmap.X,rmap.Y) world space, (xx,yy) object space
+                rmap.phi=o->phi(xx,yy);
+                rmap.solid_fraction();
             }
         }
     }

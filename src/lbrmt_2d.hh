@@ -77,6 +77,8 @@ class lbrmt_2d {
         void remap();
         /** Extrapolate the reference map values in the blur zone positive direction. */
         void extrap();
+        /** Re-evaluate the level set and solid fraction of every ref_map from its reference map. */
+        void relabel();
         /** Calculate the total solid fractions for all objects. */
         void total_solid_fraction();
         /** Calculate all stress for all solid nodes (the edges on the right and top walls are not built). */
