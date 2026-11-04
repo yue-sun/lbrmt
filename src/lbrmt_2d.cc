@@ -498,16 +498,22 @@ void lbrmt_2d::solid_stress(int i,int j,int k,int id,ref_map &rmap_center,object
     // Compute the edge-based reference map and deformation gradient tensor 
     if(left) {
         // Instantiate the five neighboring nodes for stress computation (six in total)
-        ref_map &rmap_left=f[k-1].mmap[match_id(i-1,j,k-1,id)];
-        ref_map &rmap_lower_left=f[k-1-nxb].mmap[match_id(i-1,j-1,k-1-nxb,id)];
-        ref_map &rmap_upper_left=f[k-1+nxb].mmap[match_id(i-1,j+1,k-1+nxb,id)];
-        ref_map &rmap_lower_center=f[k-nxb].mmap[match_id(i,j-1,k-nxb,id)];
-        ref_map &rmap_upper_center=f[k+nxb].mmap[match_id(i,j+1,k+nxb,id)];
-        if(match_id(i-1,j,k-1,id)==nobjs||match_id(i-1,j-1,k-1-nxb,id)==nobjs||match_id(i-1,j+1,k-1+nxb,id)==nobjs
-            ||match_id(i,j-1,k-nxb,id)==nobjs||match_id(i,j+1,k+nxb,id)==nobjs) {
+        // Look up the neighbors' entries before binding references
+        int q_left=match_id(i-1,j,k-1,id);
+        int q_lower_left=match_id(i-1,j-1,k-1-nxb,id);
+        int q_upper_left=match_id(i-1,j+1,k-1+nxb,id);
+        int q_lower_center=match_id(i,j-1,k-nxb,id);
+        int q_upper_center=match_id(i,j+1,k+nxb,id);
+        if(q_left==nobjs||q_lower_left==nobjs||q_upper_left==nobjs
+            ||q_lower_center==nobjs||q_upper_center==nobjs) {
             fprintf(stderr,"Can't match in solid_stress() left, t=%g, id=%d, i=%d, j=%d\n",time,id,i,j);
             exit(1);
         }
+        ref_map &rmap_left=f[k-1].mmap[q_left];
+        ref_map &rmap_lower_left=f[k-1-nxb].mmap[q_lower_left];
+        ref_map &rmap_upper_left=f[k-1+nxb].mmap[q_upper_left];
+        ref_map &rmap_lower_center=f[k-nxb].mmap[q_lower_center];
+        ref_map &rmap_upper_center=f[k+nxb].mmap[q_upper_center];
         // Calculate half-edge reference map
         phiv=0.5*(rmap_center.phi+rmap_left.phi);
         X=0.5*(rmap_center.X+rmap_left.X);
@@ -519,16 +525,22 @@ void lbrmt_2d::solid_stress(int i,int j,int k,int id,ref_map &rmap_center,object
         Yy=(rmap_upper_center.Y+rmap_upper_left.Y-rmap_lower_center.Y-rmap_lower_left.Y)*0.25;
     } else {
         // Instantiate the five neighboring nodes for stress computation (six in total)
-        ref_map &rmap_lower_center=f[k-nxb].mmap[match_id(i,j-1,k-nxb,id)];
-        ref_map &rmap_left=f[k-1].mmap[match_id(i-1,j,k-1,id)];
-        ref_map &rmap_right=f[k+1].mmap[match_id(i+1,j,k+1,id)];
-        ref_map &rmap_lower_left=f[k-1-nxb].mmap[match_id(i-1,j-1,k-1-nxb,id)];
-        ref_map &rmap_lower_right=f[k+1-nxb].mmap[match_id(i+1,j-1,k+1-nxb,id)];
-        if(match_id(i,j-1,k-nxb,id)==nobjs||match_id(i-1,j,k-1,id)==nobjs||match_id(i+1,j,k+1,id)==nobjs
-            ||match_id(i-1,j-1,k-1-nxb,id)==nobjs||match_id(i+1,j-1,k+1-nxb,id)==nobjs) {
+        // Look up the neighbors' entries before binding references
+        int q_lower_center=match_id(i,j-1,k-nxb,id);
+        int q_left=match_id(i-1,j,k-1,id);
+        int q_right=match_id(i+1,j,k+1,id);
+        int q_lower_left=match_id(i-1,j-1,k-1-nxb,id);
+        int q_lower_right=match_id(i+1,j-1,k+1-nxb,id);
+        if(q_lower_center==nobjs||q_left==nobjs||q_right==nobjs
+            ||q_lower_left==nobjs||q_lower_right==nobjs) {
             fprintf(stderr,"Can't match in solid_stress() right, t=%g, id=%d, i=%d, j=%d\n",time,id,i,j);
             exit(1);
         }
+        ref_map &rmap_lower_center=f[k-nxb].mmap[q_lower_center];
+        ref_map &rmap_left=f[k-1].mmap[q_left];
+        ref_map &rmap_right=f[k+1].mmap[q_right];
+        ref_map &rmap_lower_left=f[k-1-nxb].mmap[q_lower_left];
+        ref_map &rmap_lower_right=f[k+1-nxb].mmap[q_lower_right];
         // Calculate half-edge reference map
         phiv=0.5*(rmap_center.phi+rmap_lower_center.phi);
         X=0.5*(rmap_center.X+rmap_lower_center.X);
@@ -580,32 +592,44 @@ void lbrmt_2d::collision_stress(int i,int j,int k,int id,int q,ref_map &rmap_cen
     // Compute the edge-based reference map and deformation gradient tensor 
     if(left) {
         // Instantiate the five neighboring nodes for stress computation (six in total)
-        ref_map &rmap_left=f[k-1].mmap[match_id(i-1,j,k-1,id)];
-        ref_map &rmap_lower_left=f[k-1-nxb].mmap[match_id(i-1,j-1,k-1-nxb,id)];
-        ref_map &rmap_upper_left=f[k-1+nxb].mmap[match_id(i-1,j+1,k-1+nxb,id)];
-        ref_map &rmap_lower_center=f[k-nxb].mmap[match_id(i,j-1,k-nxb,id)];
-        ref_map &rmap_upper_center=f[k+nxb].mmap[match_id(i,j+1,k+nxb,id)];
-        if(match_id(i-1,j,k-1,id)==nobjs||match_id(i-1,j-1,k-1-nxb,id)==nobjs||match_id(i-1,j+1,k-1+nxb,id)==nobjs
-            ||match_id(i,j-1,k-nxb,id)==nobjs||match_id(i,j+1,k+nxb,id)==nobjs) {
+        // Look up the neighbors' entries before binding references
+        int q_left=match_id(i-1,j,k-1,id);
+        int q_lower_left=match_id(i-1,j-1,k-1-nxb,id);
+        int q_upper_left=match_id(i-1,j+1,k-1+nxb,id);
+        int q_lower_center=match_id(i,j-1,k-nxb,id);
+        int q_upper_center=match_id(i,j+1,k+nxb,id);
+        if(q_left==nobjs||q_lower_left==nobjs||q_upper_left==nobjs
+            ||q_lower_center==nobjs||q_upper_center==nobjs) {
             fprintf(stderr,"Can't match in collision_stress() left, t=%g, id=%d, i=%d, j=%d\n",time,id,i,j);
             exit(1);
         }
+        ref_map &rmap_left=f[k-1].mmap[q_left];
+        ref_map &rmap_lower_left=f[k-1-nxb].mmap[q_lower_left];
+        ref_map &rmap_upper_left=f[k-1+nxb].mmap[q_upper_left];
+        ref_map &rmap_lower_center=f[k-nxb].mmap[q_lower_center];
+        ref_map &rmap_upper_center=f[k+nxb].mmap[q_upper_center];
         // Compute the edge-based level set and its gradient using second-order finite difference method
         p1=0.5*(rmap_center.phi+rmap_left.phi);
         p1x=rmap_center.phi-rmap_left.phi;
         p1y=(rmap_upper_center.phi+rmap_upper_left.phi-rmap_lower_center.phi-rmap_lower_left.phi)*0.25;
     } else {
         // Instantiate the five neighboring nodes for stress computation (six in total)
-        ref_map &rmap_lower_center=f[k-nxb].mmap[match_id(i,j-1,k-nxb,id)];
-        ref_map &rmap_left=f[k-1].mmap[match_id(i-1,j,k-1,id)];
-        ref_map &rmap_right=f[k+1].mmap[match_id(i+1,j,k+1,id)];
-        ref_map &rmap_lower_left=f[k-1-nxb].mmap[match_id(i-1,j-1,k-1-nxb,id)];
-        ref_map &rmap_lower_right=f[k+1-nxb].mmap[match_id(i+1,j-1,k+1-nxb,id)];
-        if(match_id(i,j-1,k-nxb,id)==nobjs||match_id(i-1,j,k-1,id)==nobjs||match_id(i+1,j,k+1,id)==nobjs
-            ||match_id(i-1,j-1,k-1-nxb,id)==nobjs||match_id(i+1,j-1,k+1-nxb,id)==nobjs) {
+        // Look up the neighbors' entries before binding references
+        int q_lower_center=match_id(i,j-1,k-nxb,id);
+        int q_left=match_id(i-1,j,k-1,id);
+        int q_right=match_id(i+1,j,k+1,id);
+        int q_lower_left=match_id(i-1,j-1,k-1-nxb,id);
+        int q_lower_right=match_id(i+1,j-1,k+1-nxb,id);
+        if(q_lower_center==nobjs||q_left==nobjs||q_right==nobjs
+            ||q_lower_left==nobjs||q_lower_right==nobjs) {
             fprintf(stderr,"Can't match in collision_stress() bottom, t=%g, id=%d, i=%d, j=%d\n",time,id,i,j);
             exit(1);
         }
+        ref_map &rmap_lower_center=f[k-nxb].mmap[q_lower_center];
+        ref_map &rmap_left=f[k-1].mmap[q_left];
+        ref_map &rmap_right=f[k+1].mmap[q_right];
+        ref_map &rmap_lower_left=f[k-1-nxb].mmap[q_lower_left];
+        ref_map &rmap_lower_right=f[k+1-nxb].mmap[q_lower_right];
         // Compute the edge-based level set and its gradient using second-order finite difference method
         p1=0.5*(rmap_center.phi+rmap_lower_center.phi);
         p1x=(rmap_right.phi+rmap_lower_right.phi-rmap_left.phi-rmap_lower_left.phi)*0.25;
@@ -620,32 +644,44 @@ void lbrmt_2d::collision_stress(int i,int j,int k,int id,int q,ref_map &rmap_cen
         if((rmap_center2.phi<epsilon)) {
             if(left) {
                 // Instantiate the five neighboring nodes for stress computation (six in total)
-                ref_map &rmap_left2=f[k-1].mmap[match_id(i-1,j,k-1,id2)];
-                ref_map &rmap_lower_left2=f[k-1-nxb].mmap[match_id(i-1,j-1,k-1-nxb,id2)];
-                ref_map &rmap_upper_left2=f[k-1+nxb].mmap[match_id(i-1,j+1,k-1+nxb,id2)];
-                ref_map &rmap_lower_center2=f[k-nxb].mmap[match_id(i,j-1,k-nxb,id2)];
-                ref_map &rmap_upper_center2=f[k+nxb].mmap[match_id(i,j+1,k+nxb,id2)];
-                if(match_id(i-1,j,k-1,id2)==nobjs||match_id(i-1,j-1,k-1-nxb,id2)==nobjs||match_id(i-1,j+1,k-1+nxb,id2)==nobjs
-                    ||match_id(i,j-1,k-nxb,id2)==nobjs||match_id(i,j+1,k+nxb,id2)==nobjs) {
+                // Look up the neighbors' entries before binding references
+                int q_left2=match_id(i-1,j,k-1,id2);
+                int q_lower_left2=match_id(i-1,j-1,k-1-nxb,id2);
+                int q_upper_left2=match_id(i-1,j+1,k-1+nxb,id2);
+                int q_lower_center2=match_id(i,j-1,k-nxb,id2);
+                int q_upper_center2=match_id(i,j+1,k+nxb,id2);
+                if(q_left2==nobjs||q_lower_left2==nobjs||q_upper_left2==nobjs
+                    ||q_lower_center2==nobjs||q_upper_center2==nobjs) {
                     fprintf(stderr,"Can't match in collision_stress() other left, t=%g, id=%d, i=%d, j=%d\n",time,id2,i,j);
                     exit(1);
                 }
+                ref_map &rmap_left2=f[k-1].mmap[q_left2];
+                ref_map &rmap_lower_left2=f[k-1-nxb].mmap[q_lower_left2];
+                ref_map &rmap_upper_left2=f[k-1+nxb].mmap[q_upper_left2];
+                ref_map &rmap_lower_center2=f[k-nxb].mmap[q_lower_center2];
+                ref_map &rmap_upper_center2=f[k+nxb].mmap[q_upper_center2];
                 // Compute the edge-based level set and its gradient using second-order finite difference method
                 p2=0.5*(rmap_center2.phi+rmap_left2.phi);
                 p2x=rmap_center2.phi-rmap_left2.phi;
                 p2y=(rmap_upper_center2.phi+rmap_upper_left2.phi-rmap_lower_center2.phi-rmap_lower_left2.phi)*0.25;
             } else {
                 // Instantiate the five neighboring nodes for stress computation (six in total)
-                ref_map &rmap_lower_center2=f[k-nxb].mmap[match_id(i,j-1,k-nxb,id2)];
-                ref_map &rmap_left2=f[k-1].mmap[match_id(i-1,j,k-1,id2)];
-                ref_map &rmap_right2=f[k+1].mmap[match_id(i+1,j,k+1,id2)];
-                ref_map &rmap_lower_left2=f[k-1-nxb].mmap[match_id(i-1,j-1,k-1-nxb,id2)];
-                ref_map &rmap_lower_right2=f[k+1-nxb].mmap[match_id(i+1,j-1,k+1-nxb,id2)];
-                if(match_id(i,j-1,k-nxb,id2)==nobjs||match_id(i-1,j,k-1,id2)==nobjs||match_id(i+1,j,k+1,id2)==nobjs
-                    ||match_id(i-1,j-1,k-1-nxb,id2)==nobjs||match_id(i+1,j-1,k+1-nxb,id2)==nobjs) {
+                // Look up the neighbors' entries before binding references
+                int q_lower_center2=match_id(i,j-1,k-nxb,id2);
+                int q_left2=match_id(i-1,j,k-1,id2);
+                int q_right2=match_id(i+1,j,k+1,id2);
+                int q_lower_left2=match_id(i-1,j-1,k-1-nxb,id2);
+                int q_lower_right2=match_id(i+1,j-1,k+1-nxb,id2);
+                if(q_lower_center2==nobjs||q_left2==nobjs||q_right2==nobjs
+                    ||q_lower_left2==nobjs||q_lower_right2==nobjs) {
                     fprintf(stderr,"Can't match in collision_stress() other bottom, t=%g, id=%d, i=%d, j=%d\n",time,id2,i,j);
                     exit(1);
                 }
+                ref_map &rmap_lower_center2=f[k-nxb].mmap[q_lower_center2];
+                ref_map &rmap_left2=f[k-1].mmap[q_left2];
+                ref_map &rmap_right2=f[k+1].mmap[q_right2];
+                ref_map &rmap_lower_left2=f[k-1-nxb].mmap[q_lower_left2];
+                ref_map &rmap_lower_right2=f[k+1-nxb].mmap[q_lower_right2];
                 // Compute the edge-based level set and its gradient using second-order finite difference method
                 p2=0.5*(rmap_center2.phi+rmap_lower_center2.phi);
                 p2x=(rmap_right2.phi+rmap_lower_right2.phi-rmap_left2.phi-rmap_lower_left2.phi)*0.25;
