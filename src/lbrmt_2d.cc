@@ -441,7 +441,8 @@ void lbrmt_2d::total_solid_fraction() {
     }
 }
 
-/** Calculate all stress for all solid nodes; the edges on the right and top walls are not built. */
+/** Calculate all stress for all solid nodes; the edges on the right and top walls are not built.
+ * Where solids overlap, an edge's stress is divided by the edge's total solid fraction (Eq. 31). */
 void lbrmt_2d::compute_stress() {
     // Perform any object-specific calculations prior to the stress computation
     for(int q=0;q<nobjs;q++) {
@@ -454,6 +455,18 @@ void lbrmt_2d::compute_stress() {
         for(int i=0;i<nx;i++) {
             int k=j*nxb+i;
 
+            // Total solid fraction of the left and bottom edges (Eq. 31)
+            double weight_left=0.,weight_bottom=0.;
+            if(f[k].counter_mmap>1) {
+                for(int q=0;q<f[k].counter_mmap;q++) {
+                    ref_map &rmap_center=f[k].mmap[q];
+                    if(rmap_center.phi<epsilon) {
+                        weight_left+=edge_weight<true>(i,j,k,rmap_center);
+                        weight_bottom+=edge_weight<false>(i,j,k,rmap_center);
+                    }
+                }
+            }
+
             // Loop over each object in mmap for one node
             for(int q=0;q<f[k].counter_mmap;q++) {
                 ref_map &rmap_center=f[k].mmap[q];
@@ -465,9 +478,9 @@ void lbrmt_2d::compute_stress() {
                     double G=of_list[id]->G;
 
                     // Set left edge solid stress
-                    solid_stress<true>(i,j,k,id,rmap_center,o,G);
+                    solid_stress<true>(i,j,k,id,rmap_center,o,G,weight_left);
                     // Set down edge solid stress
-                    solid_stress<false>(i,j,k,id,rmap_center,o,G);
+                    solid_stress<false>(i,j,k,id,rmap_center,o,G,weight_bottom);
 
                     // Collision detection is triggered only when mmap has more than 2 ref_map
                     if(f[k].counter_mmap>1) {
@@ -489,9 +502,10 @@ void lbrmt_2d::compute_stress() {
  * \param[in] id the object ID.
  * \param[in] rmap_center the reference to the center ref_map object.
  * \param[in] o the pointer to the object.
- * \param[in] G the shear modulus of the object. */
+ * \param[in] G the shear modulus of the object.
+ * \param[in] edge_total the total solid fraction of the edge, dividing the stress above 1 (Eq. 31). */
 template<bool left>
-void lbrmt_2d::solid_stress(int i,int j,int k,int id,ref_map &rmap_center,object *o,double G) {
+void lbrmt_2d::solid_stress(int i,int j,int k,int id,ref_map &rmap_center,object *o,double G,double edge_total) {
     double phiv;                // the half-edge level set value
     double X,Y,Xx,Xy,Yx,Yy;     // the components of the Jacobian
     double BP11,BP12,BP21,BP22; // the components of the deviatoric part of FFT
@@ -559,8 +573,9 @@ void lbrmt_2d::solid_stress(int i,int j,int k,int id,ref_map &rmap_center,object
     // Calculate the determinant of F and B'
     // Also apply an active component F_a from the object's actuate() function
     calc_fft(X,Y,Xx,Xy,Yx,Yy,J,BP11,BP12,BP21,BP22,o);
-    // Compute the local the smoothing coefficient
+    // Compute the local the smoothing coefficient, normalized where solids overlap (Eq. 31)
     sf=heaviside(phiv);
+    if(edge_total>1.) sf/=edge_total;
     // Compute the inverse of determinant of F
     invdetF=calc_invdetF(Xx,Xy,Yx,Yy);
 
@@ -845,18 +860,13 @@ void lbrmt_2d::force_density(double fx_fluid,double fy_fluid,int bctype) {
                 fy_fluid_mask/=f[k].total_lambda;
             }
 
-            // Add divergence of solid stress and inverse of detF
+            // Add divergence of solid stress and inverse of detF (overlaps normalized on the edges)
             double divsx=0.,divsy=0.,invdetF=0.;
             if(i<nx+1 && j<ny+1) {
                 divsx=f[k+1].sla-f[k].sla+f[k+nxb].sbb-f[k].sbb;
                 divsy=f[k+1].slc-f[k].slc+f[k+nxb].sbd-f[k].sbd;
                 invdetF=0.25*(f[k+1].invdetF_left+f[k].invdetF_left
                              +f[k+nxb].invdetF_bottom+f[k].invdetF_bottom);
-            }
-            if(f[k].total_lambda>1.) {
-                divsx/=f[k].total_lambda;
-                divsy/=f[k].total_lambda;
-                invdetF/=f[k].total_lambda;
             }
 
             // Set net macroscopic force density
@@ -1684,6 +1694,20 @@ inline double lbrmt_2d::calc_invdetF(double Xx,double Xy,double Yx,double Yy) {
     // F = [F11 F12, F21 F22]
     double det=Xx*Yy-Xy*Yx;
     return det;
+}
+
+/** The smoothed solid fraction of one object on the left or bottom edge of a node.
+ * \param[in] i the x index.
+ * \param[in] j the y index.
+ * \param[in] k the index of the node in the f array.
+ * \param[in] rmap_center the object's ref_map at the node.
+ * \return the smoothed Heaviside of the half-edge level set, or 0 if the other node has no entry. */
+template<bool left>
+inline double lbrmt_2d::edge_weight(int i,int j,int k,const ref_map &rmap_center) {
+    int k_other=left?k-1:k-nxb;
+    int q_other=left?match_id(i-1,j,k_other,rmap_center.id):match_id(i,j-1,k_other,rmap_center.id);
+    if(q_other==nobjs) return 0.;
+    return heaviside(0.5*(rmap_center.phi+f[k_other].mmap[q_other].phi));
 }
 
 /** Compute contact force.

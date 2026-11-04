@@ -83,7 +83,7 @@ class lbrmt_2d {
         void compute_stress();
         /** Helper function to calculate penalized-incompressible solid stress tensor. */
         template<bool left>
-        void solid_stress(int i,int j,int k,int id,ref_map &rmap_center,object *o,double G);
+        void solid_stress(int i,int j,int k,int id,ref_map &rmap_center,object *o,double G,double edge_total);
         /** Helper function to calculate collision stress based on contact forces between solid objects. */
         template<bool left>
         void collision_stress(int i,int j,int k,int id,int q,ref_map &rmap_center,object *o,double G);
@@ -196,6 +196,9 @@ class lbrmt_2d {
         inline double calc_detF(double Xx,double Xy,double Yx,double Yy);
         /** Calculate the inverse of determinant of the deformation gradient tensor. */
         inline double calc_invdetF(double Xx,double Xy,double Yx,double Yy);
+        /** The smoothed solid fraction of one object on the left or bottom edge of a node. */
+        template<bool left>
+        inline double edge_weight(int i,int j,int k,const ref_map &rmap_center);
         /** Compute contact force. */
         inline double contact_force(double phi);
         /** Return the ref_map object index in the mmap that matches the object ID. */
