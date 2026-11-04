@@ -53,24 +53,22 @@ def load_mmap_file(outdir, fr):
         cc_dict[obj_id] = -np.ones((ny, nx))
         detF_dict[obj_id] = np.empty((ny, nx))
 
-    for row in range(1, contents.shape[0]):
-        obj_i = int(contents[row][1])
-        obj_j = int(contents[row][2])
-        obj_remapX = contents[row][3]
-        obj_remapY = contents[row][4]
-        obj_phi = contents[row][5]
-        obj_cc = contents[row][6]
-        obj_detF = contents[row][7]
-
-        # Each object as dictionary value
-        obj_id = int(contents[row][0])
-        for nobj in range(nobjs):
-            if obj_id == nobj:
-                remapX_dict[obj_id][obj_j, obj_i] = obj_remapX
-                remapY_dict[obj_id][obj_j, obj_i] = obj_remapY
-                phi_dict[obj_id][obj_j, obj_i] = obj_phi
-                cc_dict[obj_id][obj_j, obj_i] = obj_cc
-                detF_dict[obj_id][obj_j, obj_i] = obj_detF
+    # Columns of the ref_map rows: object id, i, j, remapX, remapY, phi, cc, detF
+    rows = contents[1:, :]
+    obj_ids = rows[:, 0].astype(int)
+    obj_i = rows[:, 1].astype(int)
+    obj_j = rows[:, 2].astype(int)
+    # Group the rows by object id with one stable sort
+    order = np.argsort(obj_ids, kind='stable')
+    starts = np.searchsorted(obj_ids[order], np.arange(nobjs+1))
+    for obj_id in range(nobjs):
+        sel = order[starts[obj_id]:starts[obj_id+1]]
+        jj, ii = obj_j[sel], obj_i[sel]
+        remapX_dict[obj_id][jj, ii] = rows[sel, 3]
+        remapY_dict[obj_id][jj, ii] = rows[sel, 4]
+        phi_dict[obj_id][jj, ii] = rows[sel, 5]
+        cc_dict[obj_id][jj, ii] = rows[sel, 6]
+        detF_dict[obj_id][jj, ii] = rows[sel, 7]
 
     return nobjs, remapX_dict, remapY_dict, phi_dict, cc_dict, detF_dict
 
