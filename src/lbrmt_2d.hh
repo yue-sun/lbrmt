@@ -101,9 +101,13 @@ class lbrmt_2d {
         void stream();
         /** Hold rigid obstacle nodes at rest. */
         void obstacle();
+        /** Number of phases in one time step (see step()). */
+        static const int n_step_phases=12;
+        /** Advance the solution by one time step, optionally timing each phase. */
+        void step(int bctype,double fx_fluid,double fy_fluid,double *phase_time=NULL);
         /** Main solve routine, writing nout+1 frames, frame f at step f*niters/nout rounded down. */
         void solve(int niters,int nout,int bctype,double fx_fluid=0.,double fy_fluid=0.);
-        /** Main solve routine with timing, writing the frames as solve() does. */
+        /** Main solve routine with per-phase wall-clock timing, writing the frames as solve() does. */
         void solve_time(int niters,int nout,int bctype,double fx_fluid=0.,double fy_fluid=0.);
 
         /**************************** Boundary conditions routine ****************************/
@@ -166,6 +170,8 @@ class lbrmt_2d {
         lbrmt_2d& operator=(const lbrmt_2d &other);
         /** The step at which an output frame is written. */
         inline int frame_step(int fr,int niters,int nout);
+        /** Add the wall time since the last lap to a phase's total, when timing. */
+        inline void phase_lap(double *phase_time,int phase,double &t_last);
         /** Second-order ENO upwinding method. */
         inline double eno2(double v0,double v1,double v2,double v3);
         /** Test whether a node can still join an extrapolation layer for an object. */

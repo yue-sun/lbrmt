@@ -962,6 +962,38 @@ void lbrmt_2d::initialize(double rho_f,double macro_ux,double macro_uy,int bctyp
     bc(bctype);
 }
 
+// Definition of the in-class constant, needed in C++98 wherever it is used as an object
+const int lbrmt_2d::n_step_phases;
+
+/** Names of the phases of step(), in the order it runs them. */
+static const char *step_phase_names[lbrmt_2d::n_step_phases]={"remap","extrap",
+    "total_solid_fraction","compute_stress","force_density","equilibrium","force","collide","bc",
+    "stream","hydro","obstacle"};
+
+/** Advance the solution by one time step of the 2D LBRMT (Algorithm 1).
+ * tests/regress/regress_hook.hh repeats this sequence: keep the two in step.
+ * \param[in] bctype the type of boundary conditions.
+ * \param[in] fx_fluid the x component of external force density on the fluid nodes.
+ * \param[in] fy_fluid the y component of external force density on the fluid nodes.
+ * \param[in,out] phase_time per-phase wall-clock totals in seconds to add to, or NULL. */
+void lbrmt_2d::step(int bctype,double fx_fluid,double fy_fluid,double *phase_time) {
+    double t_last=phase_time!=NULL?omp_get_wtime():0.;
+    // Compute external force density
+    remap();                                phase_lap(phase_time,0,t_last);
+    extrap();                               phase_lap(phase_time,1,t_last);
+    total_solid_fraction();                 phase_lap(phase_time,2,t_last);
+    compute_stress();                       phase_lap(phase_time,3,t_last);
+    force_density(fx_fluid,fy_fluid,bctype);phase_lap(phase_time,4,t_last);
+    // Update hydro moments
+    equilibrium();                          phase_lap(phase_time,5,t_last);
+    force();                                phase_lap(phase_time,6,t_last);
+    collide();                              phase_lap(phase_time,7,t_last);
+    bc(bctype);                             phase_lap(phase_time,8,t_last);
+    stream();                               phase_lap(phase_time,9,t_last);
+    hydro();                                phase_lap(phase_time,10,t_last);
+    obstacle();                             phase_lap(phase_time,11,t_last);
+}
+
 /** Main solver to step forward in time using the 2D LBRMT.
  * \param[in] niters the number of iterations.
  * \param[in] nout the number of output intervals (frame f at step f*niters/nout).
@@ -972,112 +1004,63 @@ void lbrmt_2d::solve(int niters,int nout,int bctype,double fx_fluid,double fy_fl
     int fr=0;
     output(fr++);
     for(int t=1;t<niters+1;t++) {
-        // Compute external force density
-        remap();
-        extrap();
-        total_solid_fraction();
-        compute_stress();
-        force_density(fx_fluid,fy_fluid,bctype);
-        // Update hydro moments
-        equilibrium();
-        force();
-        collide();
-        bc(bctype);
-        stream();
-        hydro();
-        obstacle();
+        step(bctype,fx_fluid,fy_fluid);
         // diag_total_rho();
         if(fr<=nout&&t==frame_step(fr,niters,nout)) output(fr++);
         time+=1.0;
     }
 }
 
-/** Main solver to step forward in time using the 2D LBRMT with timing.
+/** Main solver with per-phase wall-clock timing: the steps and frames of solve(), then a table.
  * \param[in] niters the number of iterations.
  * \param[in] nout the number of output intervals (frame f at step f*niters/nout).
  * \param[in] bctype the type of boundary conditions. 
  * \param[in] fx_fluid the x component of external force density on the fluid nodes.
  * \param[in] fy_fluid the y component of external force density on the fluid nodes. */
 void lbrmt_2d::solve_time(int niters,int nout,int bctype,double fx_fluid,double fy_fluid) {
-    // Define timing variables
-    double time_bc=0.,time_stream=0.,time_hydro=0.,time_remap=0.,time_extrap=0.,
-           time_tsf=0.,time_stress=0.,time_eq=0.,time_collide=0.,time_force=0.;
-    clock_t cpu_begin;
+    double phase_time[n_step_phases];
+    for(int p=0;p<n_step_phases;p++) phase_time[p]=0.;
+    double wall_begin=omp_get_wtime();
 
     int fr=0;
     output(fr++);
+    double time_output=omp_get_wtime()-wall_begin;
     for(int t=1;t<niters+1;t++) {
-        cpu_begin=clock();
-        bc(bctype);
-        time_bc+=double(clock()-cpu_begin)/double(CLOCKS_PER_SEC);
-
-        cpu_begin=clock();
-        stream();
-        time_stream+=double(clock()-cpu_begin)/double(CLOCKS_PER_SEC);
-
+        step(bctype,fx_fluid,fy_fluid,phase_time);
+        if(fr<=nout&&t==frame_step(fr,niters,nout)) {
+            double t_output=omp_get_wtime();
+            output(fr++);
+            time_output+=omp_get_wtime()-t_output;
+        }
         time+=1.0;
-
-        cpu_begin=clock();
-        hydro();
-        time_hydro+=double(clock()-cpu_begin)/double(CLOCKS_PER_SEC);
-
-        if(fr<=nout&&t==frame_step(fr,niters,nout)) output(fr++);
-
-        cpu_begin=clock();
-        remap();
-        time_remap+=double(clock()-cpu_begin)/double(CLOCKS_PER_SEC);
-
-        cpu_begin=clock();
-        extrap();
-        time_extrap+=double(clock()-cpu_begin)/double(CLOCKS_PER_SEC);
-
-        // diag_count_ref_map();
-
-        cpu_begin=clock();
-        total_solid_fraction();
-        time_tsf+=double(clock()-cpu_begin)/double(CLOCKS_PER_SEC);
-
-        cpu_begin=clock();
-        compute_stress();
-        time_stress+=double(clock()-cpu_begin)/double(CLOCKS_PER_SEC);
-
-        cpu_begin=clock();
-        equilibrium();
-        time_eq+=double(clock()-cpu_begin)/double(CLOCKS_PER_SEC);
-
-        cpu_begin=clock();
-        collide();
-        time_collide+=double(clock()-cpu_begin)/double(CLOCKS_PER_SEC);
-
-        cpu_begin=clock();
-        force_density(fx_fluid,fy_fluid,bctype);
-        time_force+=double(clock()-cpu_begin)/double(CLOCKS_PER_SEC);
     }
-    double time_rmt=time_remap+time_extrap+time_tsf+time_stress;
-    double time_lbm=time_bc+time_stream+time_hydro+time_eq+time_collide+time_force;
+    double time_wall=omp_get_wtime()-wall_begin;
+
+    // Reference map phases (remap to compute_stress) and lattice Boltzmann phases, as in the paper
+    double time_rmt=0.,time_lbm=0.;
+    for(int p=0;p<n_step_phases;p++) {
+        if(p<4) time_rmt+=phase_time[p];
+        else time_lbm+=phase_time[p];
+    }
     double time_total=time_rmt+time_lbm;
     printf("==========================================================================\n"
-           "C++ routine                             Percentage     CPU time\n"
-           "==========================================================================\n"
-           "bc()                                    %.8f     %g\n"
-           "stream()                                %.8f     %g\n"
-           "hydro()                                 %.8f     %g\n"
-           "remap()                                 %.8f     %g\n"
-           "extrap()                                %.8f     %g\n"
-           "total_solid_fraction()                  %.8f     %g\n"
-           "compute_stress()                        %.8f     %g\n"
-           "equilibrium()                           %.8f     %g\n"
-           "collide()                               %.8f     %g\n"
-           "force()                                 %.8f     %g\n"
-           "==========================================================================\n"
+           "C++ routine                             Percentage     Wall time (s)\n"
+           "==========================================================================\n");
+    for(int p=0;p<n_step_phases;p++) {
+        char name[64];
+        sprintf(name,"%s()",step_phase_names[p]);
+        printf("%-40s%.8f     %g\n",name,phase_time[p]/time_total,phase_time[p]);
+    }
+    printf("==========================================================================\n"
            "RMT routines                            %.8f     %g\n"
            "LBM routines                            %.8f     %g\n"
            "ALL routines                                           %g\n"
-           "==========================================================================\n",
-           time_bc/time_total,time_bc,time_stream/time_total,time_stream,time_hydro/time_total,time_hydro,
-           time_remap/time_total,time_remap,time_extrap/time_total,time_extrap,time_tsf/time_total,time_tsf,
-           time_stress/time_total,time_stress,time_eq/time_total,time_eq,time_collide/time_total,time_collide,
-           time_force/time_total,time_force,time_rmt/time_total,time_rmt,time_lbm/time_total,time_lbm,time_total);
+           "Frame output                                           %g\n"
+           "Wall time of the run                                   %g\n"
+           "==========================================================================\n"
+           "%d steps, %d threads\n",
+           time_rmt/time_total,time_rmt,time_lbm/time_total,time_lbm,time_total,time_output,
+           time_wall,niters,omp_get_max_threads());
 }
 
 /** Periodic channel boundary conditions for lbm variables.
@@ -1372,6 +1355,17 @@ void lbrmt_2d::output(int fr) {
 inline int lbrmt_2d::frame_step(int fr,int niters,int nout) {
     // Multiply in a long, since fr*niters can overflow an int
     return int(long(fr)*niters/nout);
+}
+
+/** Add the wall time since the last lap to a phase's total, when timing.
+ * \param[in,out] phase_time the per-phase totals in seconds, or NULL when not timing.
+ * \param[in] phase the index of the phase that has just finished.
+ * \param[in,out] t_last the wall time at the end of the previous phase, set to now. */
+inline void lbrmt_2d::phase_lap(double *phase_time,int phase,double &t_last) {
+    if(phase_time==NULL) return;
+    double t_now=omp_get_wtime();
+    phase_time[phase]+=t_now-t_last;
+    t_last=t_now;
 }
 
 /** Second-order ENO upwinding method. */
