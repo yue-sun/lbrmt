@@ -3,21 +3,42 @@ detected_OS := $(shell sh -c 'uname 2>/dev/null || echo Unknown')
 
 # Set the compiler and flags based on the operating system
 # Supported OS are Mac OSX ("Darwin") and Linux ("Linux")
+# Override the compiler on the command line, e.g. make cxx="g++-16 -fopenmp"
+ifndef cxx
 
-# macOS
+# The newest g++-NN in the PATH and the given directories
+newest_gxx = $(shell for d in $(subst :, ,$(PATH)) $(1); do ls $$d/g++-* 2>/dev/null; done \
+	| grep -E '/g\+\+-[0-9]+$$' | awk -F- '{print $$NF, $$0}' | sort -n | tail -1 | cut -d' ' -f2-)
+
+# macOS: Apple's g++ is clang without OpenMP, so use the newest Homebrew GCC
 ifeq ($(detected_OS), Darwin)
-cxx := g++-14 -fopenmp
-cflags := -Wall -ansi -pedantic
-lp_lflags := -llapack -lblas
+gxx := $(call newest_gxx,/opt/homebrew/bin /usr/local/bin)
+ifeq ($(gxx),)
+$(error No Homebrew GCC found (Apple's g++ has no OpenMP): run "brew install gcc", or set cxx)
+endif
+cxx := $(gxx) -fopenmp
+
+# Linux: the newest versioned GCC, otherwise the default g++
+else ifeq ($(detected_OS), Linux)
+gxx := $(call newest_gxx,)
+ifeq ($(gxx),)
+gxx := $(shell command -v g++ 2>/dev/null)
+endif
+ifeq ($(gxx),)
+$(error No g++ found: install GCC, or set cxx)
+endif
+cxx := $(gxx) -fopenmp
+
+else
+$(error Unsupported operating system "$(detected_OS)": only Darwin (macOS) and Linux are supported, or set cxx)
+endif
 endif
 
-# Linux
-ifeq ($(detected_OS), Linux)
-cxx := g++-9 -fopenmp
 cflags := -Wall -ansi -pedantic
 #-O3 -fsanitize=address
 lp_lflags := -llapack -lblas
-endif
+
+$(info Building on $(detected_OS) with: $(cxx) $(cflags))
 
 # Lists of files and directories to be built
 objdir = objs
