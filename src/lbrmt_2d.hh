@@ -79,7 +79,7 @@ class lbrmt_2d {
         void extrap();
         /** Calculate the total solid fractions for all objects. */
         void total_solid_fraction();
-        /** Calculate all stress for all solid nodes. */
+        /** Calculate all stress for all solid nodes (the edges on the right and top walls are not built). */
         void compute_stress();
         /** Helper function to calculate penalized-incompressible solid stress tensor. */
         template<bool left>

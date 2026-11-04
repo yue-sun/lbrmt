@@ -438,7 +438,7 @@ void lbrmt_2d::total_solid_fraction() {
     }
 }
 
-/** Calculate all stress for all solid nodes. */
+/** Calculate all stress for all solid nodes; the edges on the right and top walls are not built. */
 void lbrmt_2d::compute_stress() {
     // Perform any object-specific calculations prior to the stress computation
     for(int q=0;q<nobjs;q++) {
@@ -766,6 +766,7 @@ void lbrmt_2d::collide() {
 
 /** Add the external force density to account for forces acting on the fluid nodes (e.g. gravity, pressure gradient)
  * and the force density for forces acting on the solid nodes (e.g. external force, solid stress).
+ * Only bctype 3 repels solids from the walls; the right and top wall edges carry no stress.
  * \param[in] fx_fluid the x component of external force density on the fluid nodes.
  * \param[in] fy_fluid the y component of external force density on the fluid nodes.
  * \param[in] bctype the type of boundary conditions. */
@@ -795,6 +796,7 @@ void lbrmt_2d::force_density(double fx_fluid,double fy_fluid,int bctype) {
                     fx_fluid_mask+=rmap.lambda*fx_fluid;
                     fy_fluid_mask+=rmap.lambda*fy_fluid;
 
+                    // Solid–wall repulsion, only in the fully no-slip box
                     if(bctype==3) {
                         double force_scale=50.0*of_list[rmap.id]->G; // wall repulsive force
                         // Strength of the wall force function, w:support range;
