@@ -385,11 +385,11 @@ struct obj_smooth_rotor : public object {
             Y=-x*srot+y*crot;
         }
 
-        /** Inverse the translation by the (cx,cy) vector and rotation in the initialization.
+        /** Invert transform(): undo the rotation by rot, then the translation by (cx,cy).
          * \param[in] (X,Y) the coordinates of the reference map.
          * \param[out] (xx,yy) the coordinates of the reference map in the global space. */
         virtual void inverse_transform(double X,double Y,double &xx,double &yy) {
-            xx=X*cth-Y*sth+cx;yy=X*sth+Y*cth+cy;
+            xx=X*crot-Y*srot+cx;yy=X*srot+Y*crot+cy;
         }
 
         /** Level set function to define specific geometry.
@@ -442,30 +442,40 @@ struct obj_seven_point : public object {
         const double cr;
         /** The radius over which to apply the pivoting force. */
         const double piv_r;
+        /** The fixed rotation angle of the star's reference shape. */
+        const double rot;
         /** Half of the maximum theta value to spin the star to. */
         const double th_max;
         /** The angular velocity of the applied spinning term. */
         const double omega;
 
-        obj_seven_point(double cx_,double cy_,double cr_,double piv_r_,
+        /** Construct a seven-pointed star.
+         * \param[in] (cx_,cy_) the position of the star center.
+         * \param[in] cr_ the distance from the center to the star tips.
+         * \param[in] piv_r_ the radius over which to apply the pivoting force.
+         * \param[in] rot_ the fixed rotation angle of the reference shape.
+         * \param[in] th_max_ half of the maximum theta value to spin the star to.
+         * \param[in] omega_ the angular velocity of the applied spinning term. */
+        obj_seven_point(double cx_,double cy_,double cr_,double piv_r_,double rot_,
             double th_max_,double omega_) :
-            cx(cx_), cy(cy_), cr(cr_), piv_r(piv_r_), th_max(th_max_), omega(omega_) {}
+            cx(cx_), cy(cy_), cr(cr_), piv_r(piv_r_), rot(rot_), th_max(th_max_), omega(omega_),
+            crot(cos(rot)), srot(sin(rot)) {}
 
         /** Calculate the initial reference map at a position, applying a translation by the (cx,cy) vector,
-         * and applying a rotation.
+         * and applying the fixed rotation by rot.
          * \param[in] (x,y) the position to consider.
          * \param[out] (X,Y) the coordinates of the reference map. */
         virtual void transform(double x,double y,double &X,double &Y) {
             x-=cx;y-=cy;
-            X=x*cth+y*sth;
-            Y=-x*sth+y*cth;
+            X=x*crot+y*srot;
+            Y=-x*srot+y*crot;
         }
 
-        /** Inverse the translation by the (cx,cy) vector and rotation in the initialization.
+        /** Invert transform(): undo the rotation by rot, then the translation by (cx,cy).
          * \param[in] (X,Y) the coordinates of the reference map.
          * \param[out] (xx,yy) the coordinates of the reference map in the global space. */
         virtual void inverse_transform(double X,double Y,double &xx,double &yy) {
-            xx=X*cth-Y*sth+cx;yy=X*sth+Y*cth+cy;
+            xx=X*crot-Y*srot+cx;yy=X*srot+Y*crot+cy;
         }
 
         /** Level set function to define specific geometry.
@@ -490,6 +500,10 @@ struct obj_seven_point : public object {
         double cth;
         /** The sine of the current angle of the spinner. */
         double sth;
+        /** The cosine of the fixed rotation angle of the reference shape. */
+        double crot;
+        /** The sine of the fixed rotation angle of the reference shape. */
+        double srot;
 };
 
 #endif

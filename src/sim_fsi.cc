@@ -166,7 +166,7 @@ int main(int argc,char **argv) {
                     case 5: os=new obj_smooth_rotor(cx*nx,cy*ny,cr*nx,3.5*cr*nx,cr*nx,0.5*cr*nx,M_PI,M_PI,2*M_PI/rotor_period);
                             objtext="smooth rotor";
                             break;
-                    case 6: os=new obj_seven_point(cx*nx,cy*ny,70.,10.,0.5*M_PI,2*M_PI/50000.);
+                    case 6: os=new obj_seven_point(cx*nx,cy*ny,70.,10.,0.,0.5*M_PI,2*M_PI/50000.);
                             objtext="7-point rotor";
                             break;
                     case 7: os=new obj_ellipse(cx*nx+(i-sqnobjs/2)*2.5*cr*nx,cy*ny+(j-sqnobjs/2)*2.5*cr*ny,cr*nx,1.,1.5,grav);
