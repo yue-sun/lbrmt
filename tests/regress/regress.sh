@@ -19,6 +19,7 @@
 #   FORCED_THREADS  thread counts for the forced-band build; empty to skip [6]
 #   CASES           cases from tests/regress/cfg [ldc settle settlec mix rotate crowd4]
 #   REGRESS_KEEP_ORDER  1 to dump ref_maps in list order instead of sorted by id
+#   COMPARE_OPTS    options for compare_dump, e.g. "--max-layer 5 --ignore-layer-detF" []
 #
 # Exit status 0 when every run is bitwise identical to the reference, 1 otherwise.
 set -uo pipefail
@@ -32,6 +33,7 @@ ref=${REF:-HEAD}
 threads=${THREADS:-1 6}
 forced_threads=${FORCED_THREADS-6}
 cases=${CASES:-ldc settle settlec mix rotate crowd4}
+compare_opts=${COMPARE_OPTS:-}
 
 die() { echo "regress: $*" >&2; exit 1; }
 
@@ -155,7 +157,7 @@ for c in $cases; do
                 failed=$((failed+1))
                 continue
             fi
-            "$out/bin/compare_dump" "$ref_dir/$c.bin" "$dir/$c.bin" > "$dir/compare.txt"
+            "$out/bin/compare_dump" $compare_opts "$ref_dir/$c.bin" "$dir/$c.bin" > "$dir/compare.txt"
             status=$?
             result=$(sed -n 's/^RESULT //p' "$dir/compare.txt")
             printf '%-8s %-6s %3s threads  %-20s %9s ms/step (ref %s at %s threads)\n' "$c" $label "$nt" \

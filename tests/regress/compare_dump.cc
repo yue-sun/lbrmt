@@ -1,14 +1,18 @@
 // Compare two dumps written by regress_hook.hh, value by value.
 //
-// Usage: compare_dump a.bin b.bin
+// Usage: compare_dump [--max-layer N] [--ignore-layer-detF] a.bin b.bin
 // Prints the number of values whose bits differ, the largest absolute difference per field, and
 // a last line RESULT BITWISE-IDENTICAL, RESULT NUMERIC-DIFF or RESULT STRUCTURAL-MISMATCH (a
 // different grid, time, ref_map count or object id, or an unreadable file). Exit status 0, 1
 // or 2 respectively.
+// Options:
+//   --max-layer N        drop the ref_maps with layer index cc>N from both dumps before comparing;
+//   --ignore-layer-detF  do not compare detF of ref_maps with cc>0.
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
 #include <cstring>
+#include <vector>
 
 /** The names of the 16 per-node values in the dump. */
 static const char *node_names[16]={"rho","ux","uy","f0","f1","f2","f3","f4","f5","f6","f7","f8",
@@ -53,13 +57,47 @@ struct field_diff {
     }
 };
 
+/** One ref_map of a dump. */
+struct dump_entry {
+    /** The object ID and the layer index cc. */
+    int iv[2];
+    /** The values X, Y, phi, detF and lambda. */
+    double dv[5];
+};
+
+/** Read the ref_maps of one node and keep those with cc<=max_layer.
+ * \param[in] fp the dump, positioned at the node's first ref_map.
+ * \param[in] count the number of ref_maps of the node.
+ * \param[in] max_layer the largest layer index kept.
+ * \param[out] kept the ref_maps kept, in dump order.
+ * \return false if the dump is truncated, true otherwise. */
+static bool read_entries(FILE *fp,int count,int max_layer,std::vector<dump_entry> &kept) {
+    kept.clear();
+    for(int q=0;q<count;q++) {
+        dump_entry e;
+        if(fread(e.iv,sizeof(int),2,fp)!=2||fread(e.dv,sizeof(double),5,fp)!=5) return false;
+        if(e.iv[1]<=max_layer) kept.push_back(e);
+    }
+    return true;
+}
+
 /** Compare the two dumps named on the command line.
  * \param[in] argc the number of arguments.
- * \param[in] argv the arguments: the two dump paths.
+ * \param[in] argv the options (see the top of this file) followed by the two dump paths.
  * \return 0 if bitwise identical, 1 if they differ only in values, 2 on a structural mismatch. */
 int main(int argc,char **argv) {
-    if(argc!=3) {fprintf(stderr,"usage: compare_dump a.bin b.bin\n");return 2;}
-    FILE *a=fopen(argv[1],"rb"),*b=fopen(argv[2],"rb");
+    int max_layer=2147483647,arg=1;
+    bool ignore_layer_detF=false;
+    while(arg<argc&&strncmp(argv[arg],"--",2)==0) {
+        if(strcmp(argv[arg],"--max-layer")==0&&arg+1<argc) {max_layer=atoi(argv[arg+1]);arg+=2;}
+        else if(strcmp(argv[arg],"--ignore-layer-detF")==0) {ignore_layer_detF=true;arg++;}
+        else break;
+    }
+    if(argc-arg!=2) {
+        fprintf(stderr,"usage: compare_dump [--max-layer N] [--ignore-layer-detF] a.bin b.bin\n");
+        return 2;
+    }
+    FILE *a=fopen(argv[arg],"rb"),*b=fopen(argv[arg+1],"rb");
     if(a==NULL||b==NULL) return structural("cannot open the inputs");
     int ha[3],hb[3];
     double ta,tb;
@@ -70,6 +108,7 @@ int main(int argc,char **argv) {
     int n=ha[0]*ha[1];
     field_diff node_diff[16],entry_diff[5];
     long bit_diffs=0,cc_mismatch=0,count_mismatch=0,id_mismatch=0,entries=0,nans=0;
+    std::vector<dump_entry> ea,eb;
     for(int k=0;k<n;k++) {
         double va[16],vb[16];
         if(fread(va,sizeof(double),16,a)!=16||fread(vb,sizeof(double),16,b)!=16)
@@ -78,20 +117,19 @@ int main(int argc,char **argv) {
         int ca,cb;
         if(fread(&ca,sizeof(int),1,a)!=1||fread(&cb,sizeof(int),1,b)!=1)
             return structural("truncated ref_map count");
-        if(ca!=cb) count_mismatch++;
-        int c=ca<cb?ca:cb;
-        for(int q=0;q<ca||q<cb;q++) {
-            int ia[2]={-9,-9},ib[2]={-9,-9};
-            double da[5],db[5];
-            if(q<ca&&(fread(ia,sizeof(int),2,a)!=2||fread(da,sizeof(double),5,a)!=5))
-                return structural("truncated ref_map data");
-            if(q<cb&&(fread(ib,sizeof(int),2,b)!=2||fread(db,sizeof(double),5,b)!=5))
-                return structural("truncated ref_map data");
-            if(q>=c) continue;
+        if(!read_entries(a,ca,max_layer,ea)||!read_entries(b,cb,max_layer,eb))
+            return structural("truncated ref_map data");
+        if(ea.size()!=eb.size()) count_mismatch++;
+        int c=ea.size()<eb.size()?ea.size():eb.size();
+        for(int q=0;q<c;q++) {
             entries++;
-            if(ia[0]!=ib[0]) {id_mismatch++;continue;}
-            if(ia[1]!=ib[1]) cc_mismatch++;
-            for(int p=0;p<5;p++) entry_diff[p].add(da[p],db[p],bit_diffs,nans);
+            if(ea[q].iv[0]!=eb[q].iv[0]) {id_mismatch++;continue;}
+            if(ea[q].iv[1]!=eb[q].iv[1]) cc_mismatch++;
+            for(int p=0;p<5;p++) {
+                // detF is index 3; skip it for extrapolated entries when asked
+                if(p==3&&ignore_layer_detF&&(ea[q].iv[1]>0||eb[q].iv[1]>0)) continue;
+                entry_diff[p].add(ea[q].dv[p],eb[q].dv[p],bit_diffs,nans);
+            }
         }
     }
     bool trailing=fgetc(a)!=EOF||fgetc(b)!=EOF;

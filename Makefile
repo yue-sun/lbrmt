@@ -90,10 +90,11 @@ THREADS ?= 1 6
 FORCED_THREADS ?= 6
 CASES ?= ldc settle settlec mix rotate crowd4
 KEEP_ORDER ?=
+COMPARE_OPTS ?=
 regress:
 	REGRESS_CXX='$(cxx)' REGRESS_CFLAGS='$(cflags)' REF='$(REF)' THREADS='$(THREADS)' \
 	FORCED_THREADS='$(FORCED_THREADS)' CASES='$(CASES)' REGRESS_KEEP_ORDER='$(KEEP_ORDER)' \
-	./tests/regress/regress.sh
+	COMPARE_OPTS='$(COMPARE_OPTS)' ./tests/regress/regress.sh
 
 # A Makefile target to remove all the built files
 clean:
