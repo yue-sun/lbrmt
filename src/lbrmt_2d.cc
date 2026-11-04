@@ -146,12 +146,13 @@ void lbrmt_2d::init_hydro(double rho,double macro_ux,double macro_uy,double fx_f
             // Initialize macroscopic quantities to be of fluid
             double rho_h=rho_f,ux_h=macro_ux,uy_h=macro_uy,fx_h=fx_fluid,fy_h=fy_fluid;
             double drho=0.,sum_lambda=0.;
-            // Add transition to solids by looping over each object in mmap on one node
+            // Add transition to solids by looping over each object in mmap on one node; the fluid
+            // force is counted once and each object adds its weighted force
             for(int q=0;q<fbase[k].counter_mmap;q++) {
                 ref_map &rmap=fbase[k].mmap[q];  
                 // Initialize the solid fraction and get solid density from the corresponding object ID's obj_field
-                // HACK: this only works in initialization b/c solids are not overlapping
                 rmap.solid_fraction();
+                sum_lambda+=rmap.lambda;
                 double rho_s=of_list[rmap.id]->rho_s;
                 // Compute the Heaviside blur density
                 drho+=rmap.lambda*(rho_s-rho_f);
@@ -162,9 +163,10 @@ void lbrmt_2d::init_hydro(double rho,double macro_ux,double macro_uy,double fx_f
                 // Transform xx and yy to the correct object space
                 object *o=of_list[rmap.id]->obj;
                 o->accel(x,y,rmap.X,rmap.Y,rmap.phi,fx_solid,fy_solid);
-                fx_h=rmap.lambda*fx_solid+fx_fluid;
-                fy_h=rmap.lambda*fy_solid+fy_fluid;
+                fx_h+=rmap.lambda*fx_solid;
+                fy_h+=rmap.lambda*fy_solid;
             }
+            // Where solids overlap, use the lambda-weighted mean solid density (Eq. 31)
             if(sum_lambda>1.) drho/=sum_lambda;
             rho_h+=drho;
 
@@ -967,6 +969,7 @@ void lbrmt_2d::obstacle() {
 void lbrmt_2d::initialize(double rho_f,double macro_ux,double macro_uy,int bctype,double fx_fluid,double fy_fluid) {
     init_remap();
     init_hydro(rho_f,macro_ux,macro_uy,fx_fluid,fy_fluid);
+    total_solid_fraction();
     equilibrium();
     init_pop();
     // Obstacle nodes start at rest (init_hydro()); no bounce-back before the first stream()
