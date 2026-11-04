@@ -11,6 +11,13 @@
 #include "omp.h"
 #include "convert_unit.hh"
 
+/** Test whether a double is finite (x-x is NaN unless x is finite).
+ * \param[in] x the value to test.
+ * \return true if the value is finite, false otherwise. */
+static inline bool finite_value(double x) {
+    return x-x==0.;
+}
+
 /** Number of (k,id) pairs per extrap() thread. */
 static const int extrap_nodes_per_thread=4000;
 
@@ -1290,11 +1297,15 @@ void lbrmt_2d::output(int fr) {
     sprintf(outbuf_mmap,"%s/fr_%04d.txt",outdir_mmap,fr);
     fp_mmap=safe_fopen(outbuf_mmap,"w");
     fprintf(fp_mmap,"0 0 0 0 %d %d %d %d\n",fr,nx,ny,nobjs);
-    // Output the physical fields
+    // Output the physical fields, recording the first non-finite node
+    int bad_i=-1,bad_j=-1;
     for(int j=0;j<ny;j++) {
         for(int i=0;i<nx;i++) {
             int k=j*nxb+i;
             fprintf(fp,"%d %d %g %g %g %g %g %g\n",i,j,f[k].rho,f[k].ux,f[k].uy,f[k].Fx,f[k].Fy,f[k].ss);
+            if(bad_i<0&&!(finite_value(f[k].rho)&&finite_value(f[k].ux)&&finite_value(f[k].uy))) {
+                bad_i=i;bad_j=j;
+            }
             for(int q=0;q<f[k].counter_mmap;q++) {
                 ref_map &rmap=f[k].mmap[q];
                 fprintf(fp_mmap,"%d %d %d %g %g %g %d %g\n",rmap.id,i,j,rmap.X,rmap.Y,rmap.phi,rmap.cc,rmap.detF); 
@@ -1304,6 +1315,12 @@ void lbrmt_2d::output(int fr) {
     fclose(fp);
     fclose(fp_mmap);
     printf("Output %d done.\n",fr);
+    // Stop a run that has blown up, after writing this frame
+    if(bad_i>=0) {
+        fprintf(stderr,"Error: non-finite density or velocity at (i,j)=(%d,%d) in frame %d, t=%g\n",
+            bad_i,bad_j,fr,time);
+        exit(1);
+    }
 }
 
 /** Second-order ENO upwinding method. */
