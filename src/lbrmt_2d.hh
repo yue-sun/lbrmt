@@ -41,10 +41,6 @@ class lbrmt_2d {
         int nobjs;
         /** Simulation time. */
         double time;
-        /** Overflow buffer for un-instantiated ref_map objects ID and (i,j). */
-        std::vector<int> ov_buffer;
-        /** Counter of overflow buffer. */
-        int counter_ov;
 
         /********************************* Simulation arrays *********************************/
         /** A pointer to all nodes including the buffer nodes. */
@@ -152,10 +148,28 @@ class lbrmt_2d {
         FILE *fp;
         /** Pointer to output file for multimaps. */
         FILE *fp_mmap;
+        /** List of (k,id) pairs of the extrapolation layer being built. */
+        std::vector<int> layer_list;
+        /** Per-thread lists of (k,id) pairs for the layer being built. */
+        std::vector<int> *thread_list;
+        /** Offsets of the per-thread lists in layer_list, then its length. */
+        int *thread_offset;
+        /** Number of per-thread lists allocated. */
+        int thread_list_count;
+        /** Length of the mmap list of each node when the extrapolation started. */
+        int *counter_mmap_before;
+        /** Number of (k,id) pairs handled by the last extrap() call. */
+        int extrap_count;
         /** Second-order ENO upwinding method. */
         inline double eno2(double v0,double v1,double v2,double v3);
-        /** Build each layer in the extrapolation zone. */
-        inline void build_layer(int i,int j,int k,int ll,std::vector<int> &l,int id);
+        /** Test whether a node can still join an extrapolation layer for an object. */
+        inline bool needs_layer(int k,int id);
+        /** Add a node to an extrapolation layer for one object. */
+        inline void build_layer(int k,int ll,int id);
+        /** Add a node to the layer being built for an object, if it can join it. */
+        inline void add_to_layer(int k,int ll,int id,std::vector<int> &l);
+        /** Gather the per-thread lists into the layer list inside a parallel region. */
+        inline void gather_layer(int t,int nt);
         /** Set the extrapolated reference map value of each layer in the blur zone positive direction. */
         inline void set_layer(int i,int j,int k,int id);
         /** Return the ref_map object of an object at a node if it is known data for extrapolating a layer. */
@@ -164,8 +178,6 @@ class lbrmt_2d {
         inline void scan_solids(int id,int i,int j,int k,int ll,double x,double y,int w,double &nsolid,double &sx,double &sy,double &sxx,double &syy,double &sxy,
             double &sX,double &sY,double &sxX,double &syX,double &sxY,double &syY,double &xavg,double &yavg,double &Xavg,double &Yavg,
             double &ATA11,double &ATA12,double &ATA21,double &ATA22,double &detATA);
-        /** Resolve overflow buffer in extrapolation. */
-        inline void resolve_overflow(int ll,std::vector<int> &l);
         /** Calculate the deviatoric part of an incompressible solid stress tensor. */
         inline void calc_fft(double X,double Y,double Xx,double Xy,double Yx,double Yy,double &J,double &BP11,double &BP12,double &BP21,double &BP22,object *o);
         /** Calculate the determinant of the deformation gradient tensor. */

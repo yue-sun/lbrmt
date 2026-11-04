@@ -1,4 +1,5 @@
 // #include <algorithm>
+#include <climits>
 #include <cstring>
 #include <time.h>
 #include <sys/types.h>
@@ -9,6 +10,9 @@
 #include "lbrmt_2d.hh"
 #include "omp.h"
 #include "convert_unit.hh"
+
+/** Number of (k,id) pairs per extrap() thread. */
+static const int extrap_nodes_per_thread=4000;
 
 /** Construct to the lbrmt class.
  * \param[in] rho_f_ the fluid density.
@@ -34,8 +38,10 @@ lbrmt_2d::lbrmt_2d(double rho_f_,double Re_,double tau_,double epsilon_,
     const char *obsfile_,double ux0_,double uy0_) :
     rho_f(rho_f_), Re(Re_), tau(tau_), nu((tau-0.5)/3.), epsilon(epsilon_),
     nx(nx_), nxb(nx+4), ny(ny_), nyb(ny+4), ax(ax_), bx(bx_), ay(ay_), by(by_),
-    bctype(bctype_), ux0(ux0_), uy0(uy0_), nobjs(nobjs_), time(0.), counter_ov(0), 
-    fbase(new lattice[nxb*nyb]), f(fbase+2*nxb+2), obs(new bool[nxb*nyb]()), of_list(new obj_field*[nobjs]) {
+    bctype(bctype_), ux0(ux0_), uy0(uy0_), nobjs(nobjs_), time(0.),
+    fbase(new lattice[nxb*nyb]), f(fbase+2*nxb+2), obs(new bool[nxb*nyb]()), of_list(new obj_field*[nobjs]),
+    thread_list(NULL), thread_offset(NULL), thread_list_count(0), counter_mmap_before(new int[nxb*nyb]()),
+    extrap_count(INT_MAX) {
     // Set up output directory
     set_dir(outdir_,outdir_mmap_);
     // Set up rigid obstacles boolean array (value-initialized to no obstacles above)
@@ -61,6 +67,10 @@ lbrmt_2d::~lbrmt_2d() {
     }
     // Free the main grid data structure
     delete [] fbase;
+    // Free the extrapolation work arrays
+    delete [] thread_list;
+    delete [] thread_offset;
+    delete [] counter_mmap_before;
     // Free output buffers
     delete [] outdir;
     delete [] outdir_mmap;
@@ -327,75 +337,78 @@ void lbrmt_2d::remap() {
     }
 }
 
-/** Extrapolate the reference map values in the blur zone positive direction. */
+/** Extrapolate the reference map values in the blur zone positive direction, by row bands. */
 void lbrmt_2d::extrap() {
-    // Loop over the entire grid to find the first layer and store to each object
-#pragma omp parallel for
-    for(int j=2;j<nyb-2;j++) {
-        for(int i=2;i<nxb-2;i++) {
-            int k=j*nxb+i;
-            // Loop over existing mmap array of a node
-            for(int q=0;q<fbase[k].counter_mmap;q++) {
-                ref_map &rmap=fbase[k].mmap[q];
-                int id=rmap.id;
-                if(rmap.phi<0.) {
-                    std::vector<int> &l=of_list[id]->l;
-                    build_layer(i-1,j,k-1,1,l,id);
-                    build_layer(i,j-1,k-nxb,1,l,id);
-                    build_layer(i+1,j,k+1,1,l,id);
-                    build_layer(i,j+1,k+nxb,1,l,id);
+    int max_ll=ceil(1.5+sqrt(2.)*epsilon+7);
+
+    // Make sure there is one list per thread
+    int nt_max=omp_get_max_threads();
+    if(nt_max>thread_list_count) {
+        delete [] thread_list;
+        delete [] thread_offset;
+        thread_list=new std::vector<int>[nt_max];
+        thread_offset=new int[nt_max+1];
+        thread_list_count=nt_max;
+    }
+
+    // Use fewer threads when the last call extrapolated few nodes
+    int nt_use=extrap_count/extrap_nodes_per_thread;
+    if(nt_use<1) nt_use=1;
+    if(nt_use>nt_max) nt_use=nt_max;
+    extrap_count=0;
+
+#pragma omp parallel num_threads(nt_use)
+    {
+        int t=omp_get_thread_num(),nt=omp_get_num_threads();
+        // Band of rows [jlo,jhi) owned by this thread
+        int jlo=t*nyb/nt,jhi=(t+1)*nyb/nt;
+        std::vector<int> &l=thread_list[t];
+        l.clear();
+
+        // Record the list lengths and collect the solid nodes that seed layer 1
+        for(int j=jlo;j<jhi;j++) {
+            for(int i=0;i<nxb;i++) {
+                int k=j*nxb+i;
+                counter_mmap_before[k]=fbase[k].counter_mmap;
+                if(i<2||i>=nxb-2||j<2||j>=nyb-2) continue;
+                for(int q=0;q<fbase[k].counter_mmap;q++) {
+                    if(fbase[k].mmap[q].phi<0.) {
+                        l.push_back(k);
+                        l.push_back(fbase[k].mmap[q].id);
+                    }
                 }
             }
         }
-    }
+        gather_layer(t,nt);
 
-    // Loop over all objects to set extrapolated reference map values for the first layer
-#pragma omp parallel for
-    for(int q=0;q<nobjs;q++) {
-        // Retrieve the list of extrapolation of each object
-        std::vector<int> &l=of_list[q]->l;
-        int p_max=l.size()/2;
-        for(int p=0;p<p_max;p++) {
-            int k=l[2*p],id=l[2*p+1],i=k%nxb,j=(k-i)/nxb;
-            set_layer(i,j,k,id);
-        }
-    }
-
-    // Loop over all objects
-    // TODO: loop over the entire grid if objects are few
-    for(int q=0;q<nobjs;q++) {
-        // Retrieve the list of extrapolation of each object
-        std::vector<int> &l=of_list[q]->l,&l2=of_list[q]->l2;
-
-        // Build subsequent layers based on existing layers
-        int max_ll=ceil(1.5+sqrt(2.)*epsilon+7);
-        for(int ll=2;ll<=max_ll;ll++) {
-            std::vector<int> &al=ll&1?l2:l,&bl=ll&1?l:l2;
-            int p_max=al.size()/2;
-       
-            // Loop over the previous layer to build the current one
-#pragma omp parallel for
-            for(int p=0;p<p_max;p++) {
-                int k=al[2*p],id=al[2*p+1],i=k%nxb,j=(k-i)/nxb;
-                if(i>0) build_layer(i-1,j,k-1,ll,bl,id);
-                if(j>0) build_layer(i,j-1,k-nxb,ll,bl,id);
-                if(i<nxb-1) build_layer(i+1,j,k+1,ll,bl,id);
-                if(j<nyb-1) build_layer(i,j+1,k+nxb,ll,bl,id);
+        for(int ll=1;ll<=max_ll;ll++) {
+            // Scan the previous layer in this band and the two neighboring bands
+            int p_lo=0,p_hi=thread_offset[nt]/2;
+            if(nt<=nyb) {
+                p_lo=thread_offset[t>0?t-1:0]/2;
+                p_hi=thread_offset[t<nt-1?t+2:nt]/2;
             }
+            l.clear();
+            for(int p=p_lo;p<p_hi;p++) {
+                int k=layer_list[2*p],id=layer_list[2*p+1],i=k%nxb,j=k/nxb;
+                // Add the neighbors in this band
+                if(j>0&&j-1>=jlo&&j-1<jhi) add_to_layer(k-nxb,ll,id,l);
+                if(j>=jlo&&j<jhi) {
+                    if(i>0) add_to_layer(k-1,ll,id,l);
+                    if(i<nxb-1) add_to_layer(k+1,ll,id,l);
+                }
+                if(j<nyb-1&&j+1>=jlo&&j+1<jhi) add_to_layer(k+nxb,ll,id,l);
+            }
+            gather_layer(t,nt);
 
             // Set extrapolated reference map values for the current layer
-            p_max=bl.size()/2;
-#pragma omp parallel for
+            int p_max=layer_list.size()/2;
+#pragma omp for schedule(dynamic,16)
             for(int p=0;p<p_max;p++) {
-                int k=bl[2*p],id=bl[2*p+1],i=k%nxb,j=(k-i)/nxb;
+                int k=layer_list[2*p],id=layer_list[2*p+1],i=k%nxb,j=k/nxb;
                 set_layer(i,j,k,id);
             }
-            al.clear();
         }
-
-        // Loop over all objects to reset the extrapolation layer vectors
-        of_list[q]->l.clear();
-        of_list[q]->l2.clear();
     }
 }
 
@@ -1298,79 +1311,75 @@ inline double lbrmt_2d::eno2(double v0,double v1,double v2,double v3) {
     return fabs(v0-2*v1+v2)<fabs(v1-2*v2+v3)?0.5*(v0-v2):1.5*v1-2*v2+0.5*v3;
 }
 
-inline void lbrmt_2d::build_layer(int i,int j,int k,int ll,std::vector<int> &l,int id) {
-#pragma omp critical
-    {
+/** Add a node to an extrapolation layer for one object.
+ * \param[in] k the index of the node in the fbase array.
+ * \param[in] ll the extrapolation layer ID.
+ * \param[in] id the object ID. */
+inline void lbrmt_2d::build_layer(int k,int ll,int id) {
     int mkid=match_base_id(k,id);
-    bool mmap_exist=mkid!=nobjs;
 
     // Case 1: mmap exists and matching
-    if(mmap_exist) {
-        bool is_fluid=fbase[k].mmap[mkid].cc==-1;
-        bool extrap_rest=fbase[k].mmap[mkid].extrap_reset==0;
-        // Prevent double extrapolating
-        if(is_fluid&&extrap_rest) {
-            fbase[k].mmap[mkid].cc=ll;
-            // Add to current list, turn on reset flag
-            l.push_back(k);
-            l.push_back(id);
-            fbase[k].mmap[mkid].extrap_reset++;
-        }
+    if(mkid!=nobjs) {
+        fbase[k].mmap[mkid].cc=ll;
+        fbase[k].mmap[mkid].extrap_reset++;
     // Case 2: no mmap exists or matching
     } else {
-        // Create a new ref_map at the end, growing the mmap list if it is full
         int d=push_ref_map(k,ref_map(10000.,10000.,100.,id,epsilon));
         fbase[k].mmap[d].cc=ll;
-        // Add to current list, turn on reset flag
-        l.push_back(k);
-        l.push_back(id);
         fbase[k].mmap[d].extrap_reset++;
-    }
+        // Keep the entries of layers beyond the first in object ID order
+        if(ll>1) {
+            ref_map *m=fbase[k].mmap;
+            while(d>counter_mmap_before[k]&&m[d-1].cc>1&&m[d-1].id>id) {
+                ref_map temp=m[d];m[d]=m[d-1];m[d-1]=temp;
+                d--;
+            }
+        }
     }
 }
 
-/** Resolve the overflow buffer of the extrapolation zone.
+/** Test whether a node can still join an extrapolation layer for an object.
+ * \param[in] k the index of the node in the fbase array.
+ * \param[in] id the object ID.
+ * \return true if the node can join a layer for the object, false otherwise. */
+inline bool lbrmt_2d::needs_layer(int k,int id) {
+    int mkid=match_base_id(k,id);
+    return mkid==nobjs||(fbase[k].mmap[mkid].cc==-1&&fbase[k].mmap[mkid].extrap_reset==0);
+}
+
+/** Add a node to the layer being built for an object, if it can join it.
+ * \param[in] k the index of the node in the fbase array.
  * \param[in] ll the extrapolation layer ID.
- * \param[in] l the vector that stores all (k,id) pairs for nodes in the current layer. */
-inline void lbrmt_2d::resolve_overflow(int ll,std::vector<int> &l) {
-    int p_max=ov_buffer.size()/2;
-    printf("overflow length: %d\n",p_max);
-    for(int p=0;p<p_max;p++) {
-        int k=ov_buffer[2*p],id=ov_buffer[2*p+1];
-        printf("k: %d, id: %d, ll: %d\n",k,id,ll);
+ * \param[in] id the object ID.
+ * \param[in,out] l the thread's list of (k,id) pairs to append to. */
+inline void lbrmt_2d::add_to_layer(int k,int ll,int id,std::vector<int> &l) {
+    if(!needs_layer(k,id)) return;
+    build_layer(k,ll,id);
+    l.push_back(k);
+    l.push_back(id);
+}
 
-        // Prevent double-counting for nodes have been added to the overflow buffer multiple times
-        int mkid=match_base_id(k,id);
-        if(mkid==nobjs)
-        {
-            // Allocate more memory by doubling max_mmap
-            int omax_mmap=fbase[k].max_mmap;            // Old max_mmap
-            int nmax_mmap=(omax_mmap>0)?omax_mmap<<1:2; // New (doubled) max_mmap
-            // Create a new array twice the length of the old one
-            ref_map* nmmap=new ref_map[nmax_mmap];
-            // Copy the old array to the new one
-            memcpy((void*)nmmap,(void*)fbase[k].mmap,sizeof(ref_map)*omax_mmap);
-            nmmap[fbase[k].counter_mmap++]=ref_map(10000.,10000.,100.,id,epsilon);
-            delete [] fbase[k].mmap;
-            fbase[k].mmap=nmmap;
-            fbase[k].max_mmap=nmax_mmap;
-
-            // Add to current list
-            int mkid=match_base_id(k,id); // This would be different from the previous definition
-            fbase[k].mmap[mkid].cc=ll;
-            if(ll==1) {
-                // First layer stores to the object
-                of_list[id]->l.push_back(k);
-                of_list[id]->l.push_back(id);
-            } else {
-                // Other layers
-                l.push_back(k);
-                l.push_back(id);
-            }
-            fbase[k].mmap[mkid].extrap_reset++;
+/** Gather the per-thread lists into the layer list, in band order.
+ * \param[in] t the thread number.
+ * \param[in] nt the number of threads in the parallel region. */
+inline void lbrmt_2d::gather_layer(int t,int nt) {
+    std::vector<int> &l=thread_list[t];
+    // Wait for every thread's list
+#pragma omp barrier
+#pragma omp single
+    {
+        int n=0;
+        for(int s=0;s<nt;s++) {
+            thread_offset[s]=n;
+            n+=thread_list[s].size();
         }
+        thread_offset[nt]=n;
+        layer_list.resize(n);
+        extrap_count+=n/2;
     }
-    ov_buffer.clear();
+    // Copy this thread's list into the layer list
+    for(int s=0;s<(int)l.size();s++) layer_list[thread_offset[t]+s]=l[s];
+#pragma omp barrier
 }
 
 inline void lbrmt_2d::set_layer(int i,int j,int k,int id) {

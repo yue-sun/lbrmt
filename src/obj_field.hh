@@ -2,7 +2,6 @@
 #define OBJ_FIELD_HH
 
 #include <cmath>
-#include <vector>
 
 #include "object.hh"
 
@@ -35,8 +34,6 @@ class obj_field {
 
         /** A pointer to the object class containing details about the object's geometry and other attributes. */
         object* obj;
-        /** Vectors for constructing layers in the extrapolation zone (swap between l and l2 for each layer). */
-        std::vector<int> l,l2;
 
         /** Instantitate class object. */
         obj_field(object* obj_,mat_const *mc,double epsilon_) :
