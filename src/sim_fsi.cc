@@ -134,13 +134,14 @@ int main(int argc,char **argv) {
         double grav=convert_set_force(rho_f,rho_s,C_g);
         bool set_velocity=false;
         
-        object *os;
+        object *os=NULL;
         mat_const *one_mc;
         // Create object based on solid type and get obj_type text string
         std::string objtext;
+        // Place the objects on a sqnobjs x sqnobjs grid, stopping once nobjs have been created
         int sqnobjs=int(ceil(sqrt(nobjs)));
-        for(int j=0;j<sqnobjs;j++) {
-            for(int i=0;i<sqnobjs;i++) {
+        for(int j=0;j<sqnobjs&&int(objs.size())<nobjs;j++) {
+            for(int i=0;i<sqnobjs&&int(objs.size())<nobjs;i++) {
                 switch(obj_type) {
                     case 0: os=new obj_circle(cx*nx+(i-sqnobjs/2)*2.5*cr*nx,cy*ny+(j-sqnobjs/2)*2.5*cr*ny,cr*nx,grav);
                             objtext="circle";
@@ -160,6 +161,8 @@ int main(int argc,char **argv) {
                     case 7: os=new obj_ellipse(cx*nx+(i-sqnobjs/2)*2.5*cr*nx,cy*ny+(j-sqnobjs/2)*2.5*cr*ny,cr*nx,1.,1.5,grav);
                             objtext="ellipse";
                             break;
+                    default: fprintf(stderr,"Error: obj_type %d is not supported by sim_fsi\n",obj_type);
+                             exit(1);
                 }
                 objs.push_back(os);
                 // Assign material constants

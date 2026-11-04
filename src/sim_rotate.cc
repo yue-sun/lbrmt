@@ -133,10 +133,16 @@ int main(int argc,char **argv) {
         double G_ph=G_dim*C_rho;      // Physical solid shear modulus
         bool set_velocity=false;
         
-        object *os;
+        object *os=NULL;
         mat_const *one_mc;
         // Create object based on solid type and get obj_type text string
         std::string objtext;
+        // Only one layout is built: four smooth rotors
+        if(nobjs!=4||obj_type!=5) {
+            fprintf(stderr,"Error: sim_rotate builds nobjs 4 with obj_type 5 (smooth rotors), not nobjs %d with obj_type %d\n",
+                nobjs,obj_type);
+            exit(1);
+        }
 
         // Four rotors
         if(nobjs==4) {

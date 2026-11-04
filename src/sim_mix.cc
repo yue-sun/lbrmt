@@ -135,10 +135,16 @@ int main(int argc,char **argv) {
         double grav=convert_set_force(rho_f,rho_s,C_g);
         bool set_velocity=false;
 
-        object *os;
+        object *os=NULL;
         mat_const *one_mc;
         // Create object based on solid type and get obj_type text string
         std::string objtext;
+        // Only two layouts are built: 100 circles, or 22*11+44*6=506 ellipses requested as nobjs 500
+        if(!((nobjs==100&&obj_type==0)||(nobjs==500&&obj_type==7))) {
+            fprintf(stderr,"Error: sim_mix builds nobjs 100 with obj_type 0 (circles) or nobjs 500 with obj_type 7\n"
+                           "(506 ellipses), not nobjs %d with obj_type %d\n",nobjs,obj_type);
+            exit(1);
+        }
 
         // Small mixing example objects = 100
         if(nobjs==100) {
@@ -219,11 +225,12 @@ int main(int argc,char **argv) {
 
         // Print simulation parameters for solid objects
         printf("solid geometry type                     obj_type:      %s\n"
-               "dimensionless solid density             rho_s          %g\n"
+               "number of solid objects created         nobjs:         %d\n"
+               "dimensionless solid density             rho_s          1.25 upper, 0.83 lower\n"
                "dimensionless solid shear modulus       G_dim:         %g\n"
                "length scale of solid object            cr:            %g\n"
                "==========================================================================\n",
-               objtext.c_str(),rho_s,G_dim,cr);
+               objtext.c_str(),nobjs,G_dim,cr);
     }
 
     // Create the solver
