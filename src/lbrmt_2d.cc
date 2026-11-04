@@ -1487,13 +1487,14 @@ inline void lbrmt_2d::set_layer(int i,int j,int k,int id) {
     fbase[k].mmap[mkid].Y=extrapY;
 }
 
-/** Scan the window for solids for reference map values extrapolation. */
+/** Scan the window for solids for reference map values extrapolation, widening it as needed. */
 inline void lbrmt_2d::scan_solids(int id,int i,int j,int k,int ll,double x,double y,int w,double &nsolid,double &sx,double &sy,
     double &sxx,double &syy,double &sxy,double &sX,double &sY,double &sxX,double &syX,double &sxY,double &syY,
     double &xavg,double &yavg,double &Xavg,double &Yavg,double &ATA11,double &ATA12,double &ATA21,double &ATA22,double &detATA) {
     // CHECK: prevent the code got stuck in this function
     int nsolve=0;
-    int counter_solid=0;
+    int counter_solid;
+    bool degenerate;
     do {
         // CHECK: prevent code got stuck
         nsolve++;
@@ -1501,6 +1502,7 @@ inline void lbrmt_2d::scan_solids(int id,int i,int j,int k,int ll,double x,doubl
         // END OF CHECK
         w++; // First scan: w = 2+1 = 3, a 7x7 window
         nsolid=0.;
+        counter_solid=0;
         sx=0.,sy=0.,sxx=0.,syy=0.,sxy=0.,sX=0.,sY=0.,sxX=0.,syX=0.,sxY=0.,syY=0.;
         // Clip the scan window to make sure it is not out of the simulation range
         int ilo=i-w<=0?0:i-w,ihi=i+w>=nxb?nxb-1:i+w,jlo=j-w<=0?0:j-w,jhi=j+w>=nyb?nyb-1:j+w;
@@ -1581,7 +1583,18 @@ inline void lbrmt_2d::scan_solids(int id,int i,int j,int k,int ll,double x,doubl
         ATA21=ATA12;
         ATA22=syy-sy*sy/nsolid;
         detATA=ATA11*ATA22-ATA12*ATA21;
-    } while (nsolid<1. && counter_solid<3 && (fabs(detATA)<1e-12));
+        // Retry with a larger window while the fit is degenerate (relative to the trace; NaN fails)
+        double trATA=ATA11+ATA22;
+        degenerate=!(nsolid>0.)||counter_solid<3||!(fabs(detATA)>1e-10*trATA*trATA);
+        if(degenerate&&w>=5) {
+#pragma omp critical(lbrmt_abort)
+            {
+                fprintf(stderr,"Degenerate fit in scan_solids() with an 11x11 window, t=%g, id=%d, i=%d, j=%d, "
+                    "layer=%d, nodes=%d, weights=%g, det=%g\n",time,id,i,j,ll,counter_solid,nsolid,detATA);
+                exit(1);
+            }
+        }
+    } while(degenerate);
 }
 
 /** Return the ref_map object of an object at a node if it is known data for the extrapolation of
