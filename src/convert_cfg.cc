@@ -123,6 +123,11 @@ void convert_cfg(const char* infile,char* &outdir,char* &outdir_mmap,
     check_invalid(Cx,"Cx");
     check_invalid(Crho,"Crho");
     check_invalid(nobjs,"nobjs");
+    // Only these boundary conditions are implemented, see lbrmt_2d::bc()
+    if(bctype!=0&&bctype!=2&&bctype!=3&&bctype!=4&&bctype!=7&&bctype!=8) {
+        fprintf(stderr,"Value of bctype %d is not supported: use 0, 2, 3, 4, 7 or 8\n",bctype);
+        exit(1);
+    }
     // The solver writes nout+1 equally-spaced frames, every niters/nout steps
     if(nout<1) fatal_error("nout must be at least 1",1);
     if(niters<nout) fatal_error("niters must be at least nout",1);

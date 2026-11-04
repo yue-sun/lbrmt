@@ -75,6 +75,7 @@ int main(int argc,char **argv) {
     std::string bctext;
     switch(bctype) {
         case 0: bctext="periodic channel";break;
+        case 2: bctext="open channel";break;
         case 3: bctext="fully no-slip box";break;
         case 4: bctext="fully periodic box";break;
         case 7: bctext="lid-driven cavity";break;

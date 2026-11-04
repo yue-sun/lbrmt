@@ -852,6 +852,8 @@ void lbrmt_2d::bc(int bctype) {
         case 7: ldc_lbm();break;
         // Taylor–Green vortex
         case 8: fpbc_lbm();break;
+        default: fprintf(stderr,"Error: bctype %d is not supported by bc()\n",bctype);
+                 exit(1);
     }
 }
 
