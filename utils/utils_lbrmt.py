@@ -712,14 +712,10 @@ def compute_avg_locs_vels(outdir, fr, eps):
 
 def heaviside(phi, eps):
     ''' Smoothed Heaviside function of a level set, i.e. the solid fraction; phi is not modified. '''
-    phi = phi.copy()
-    for j in range(phi.shape[0]):
-        for i in range(phi.shape[1]):
-            if phi[j, i] >= eps:
-                phi[j, i] = 0
-            elif phi[j, i] <= -eps:
-                phi[j, i] = 1
-            else:
-                phi[j, i] = 1.0-0.5*(1+phi[j, i]/eps+1. /
-                                     np.pi*np.sin(np.pi*phi[j, i]/eps))
-    return phi
+    values = np.ma.getdata(phi)
+    blur = 1.0-0.5*(1+values/eps+1./np.pi*np.sin(np.pi*values/eps))
+    solid_fraction = np.where(values >= eps, 0.,
+                              np.where(values <= -eps, 1., blur))
+    if isinstance(phi, np.ma.MaskedArray):
+        return np.ma.array(solid_fraction, mask=np.ma.getmask(phi), copy=False)
+    return solid_fraction
