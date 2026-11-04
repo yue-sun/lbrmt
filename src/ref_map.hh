@@ -44,8 +44,8 @@ class ref_map {
             lambda=trans_func(phi);
         }
 
-        /** Calculate the smoothed Heaviside transition function.
-         * 0: fully solid, 1: fully fluid.
+        /** Calculate the smoothed Heaviside transition function, i.e. the solid fraction.
+         * 1: fully solid, 0: fully fluid.
          * \param[in] x the function argument.
          * \return the function value. */
         inline double trans_func(double x) {

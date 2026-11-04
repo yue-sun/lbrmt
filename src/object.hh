@@ -104,15 +104,15 @@ struct obj_standard : public object {
 
     /** Initialize the class constants, setting the velocity parameters to zero.
      * \param[in] (cx_,cy_) the position of the object center.
-     * \paran[in] cr_ the object length scale. */
+     * \param[in] cr_ the object length scale. */
     obj_standard(double cx_,double cy_,double cr_) :
         cx(cx_), cy(cy_), cr(cr_), obj_ux(0.), obj_uy(0.), omega(0.) {}
 
     /** Initialize the class constants, with nonzero velocity parameters.
      * \param[in] (cx_,cy_) the position of the object center.
-     * \paran[in] cr_ the object length scale.
+     * \param[in] cr_ the object length scale.
      * \param[in] (obj_ux_,obj_uy_) the initial object velocity.
-     * \paran[in] omega_ the initial object angular velocity. */
+     * \param[in] omega_ the initial object angular velocity. */
     obj_standard(double cx_,double cy_,double cr_,double obj_ux_,double obj_uy_,double omega_) :
         cx(cx_), cy(cy_), cr(cr_), obj_ux(obj_ux_), obj_uy(obj_uy_), omega(omega_) {}
 
@@ -143,17 +143,17 @@ struct obj_circle : public obj_standard {
 
     /** Initialize the class constants, setting the velocity parameters to zero.
      * \param[in] (cx_,cy_) the position of the object center.
-     * \paran[in] cr_ the object length scale. 
-     * \paran[in] grav_ the acceleration in the y direction. */
+     * \param[in] cr_ the object length scale. 
+     * \param[in] grav_ the acceleration in the y direction. */
     obj_circle(double cx_,double cy_,double cr_,double grav_=0.) :
         obj_standard(cx_,cy_,cr_), grav(grav_) {}
 
     /** Initialize the class constants, with nonzero velocity parameters.
      * \param[in] (cx_,cy_) the position of the object center.
-     * \paran[in] cr_ the object length scale.
+     * \param[in] cr_ the object length scale.
      * \param[in] (obj_ux_,obj_uy_) the initial object velocity.
-     * \paran[in] omega_ the initial object angular velocity.
-     * \paran[in] grav_ the acceleration in the y direction. */
+     * \param[in] omega_ the initial object angular velocity.
+     * \param[in] grav_ the acceleration in the y direction. */
     obj_circle(double cx_,double cy_,double cr_,double obj_ux_,double obj_uy_,double omega_,double grav_=0.) :
         obj_standard(cx_,cy_,cr_,obj_ux_,obj_uy_,omega_), grav(grav_) {}
 
@@ -178,19 +178,19 @@ struct obj_ellipse : public obj_standard {
 
     /** Initialize the class constants, setting the velocity parameters to zero.
      * \param[in] (cx_,cy_) the position of the object center.
-     * \paran[in] cr_ the object length scale. 
-     * \paran[in] (sx_,sy_) the axis aspect ratio. 
-     * \paran[in] grav_ the acceleration in the y direction. */
+     * \param[in] cr_ the object length scale. 
+     * \param[in] (sx_,sy_) the axis aspect ratio. 
+     * \param[in] grav_ the acceleration in the y direction. */
     obj_ellipse(double cx_,double cy_,double cr_,double sx_,double sy_,double grav_=0.) :
         obj_standard(cx_,cy_,cr_), sx(sx_), sy(sy_), grav(grav_) {}
 
     /** Initialize the class constants, with nonzero velocity parameters.
      * \param[in] (cx_,cy_) the position of the object center.
-     * \paran[in] cr_ the object length scale.
-     * \paran[in] (sx_,sy_) the axis aspect ratio. 
+     * \param[in] cr_ the object length scale.
+     * \param[in] (sx_,sy_) the axis aspect ratio. 
      * \param[in] (obj_ux_,obj_uy_) the initial object velocity.
-     * \paran[in] omega_ the initial object angular velocity.
-     * \paran[in] grav_ the acceleration in the y direction. */
+     * \param[in] omega_ the initial object angular velocity.
+     * \param[in] grav_ the acceleration in the y direction. */
     obj_ellipse(double cx_,double cy_,double cr_,double sx_,double sy_,
         double obj_ux_,double obj_uy_,double omega_,double grav_=0.) :
         obj_standard(cx_,cy_,cr_,obj_ux_,obj_uy_,omega_), sx(sx_), sy(sy_), grav(grav_) {}
@@ -214,17 +214,17 @@ struct obj_square : public obj_standard {
 
     /** Initialize the class constants, setting the velocity parameters to zero.
      * \param[in] (cx_,cy_) the position of the object center.
-     * \paran[in] cr_ the object length scale. 
-     * \paran[in] grav_ the acceleration in the y direction. */
+     * \param[in] cr_ the object length scale. 
+     * \param[in] grav_ the acceleration in the y direction. */
     obj_square(double cx_,double cy_,double cr_,double grav_=0.) :
         obj_standard(cx_,cy_,cr_), grav(grav_) {}
 
     /** Initialize the class constants, with nonzero velocity parameters.
      * \param[in] (cx_,cy_) the position of the object center.
-     * \paran[in] cr_ the object length scale.
+     * \param[in] cr_ the object length scale.
      * \param[in] (obj_ux_,obj_uy_) the initial object velocity.
-     * \paran[in] omega_ the initial object angular velocity.
-     * \paran[in] grav_ the acceleration in the y direction. */
+     * \param[in] omega_ the initial object angular velocity.
+     * \param[in] grav_ the acceleration in the y direction. */
     obj_square(double cx_,double cy_,double cr_,double obj_ux_,double obj_uy_,double omega_,double grav_=0.) :
         obj_standard(cx_,cy_,cr_,obj_ux_,obj_uy_,omega_), grav(grav_) {}
 
@@ -248,9 +248,9 @@ struct obj_triangle : public obj_standard {
 
         /** Initialize the class constants, setting the velocity parameters to zero.
          * \param[in] (cx_,cy_) the position of the object center.
-         * \paran[in] cr_ the object length scale. 
-         * \paran[in] theta the object angle. 
-         * \paran[in] grav_ the acceleration in the y direction. */
+         * \param[in] cr_ the object length scale. 
+         * \param[in] theta the object angle. 
+         * \param[in] grav_ the acceleration in the y direction. */
         obj_triangle(double cx_,double cy_,double cr_,double theta,double grav_=0.) :
             obj_standard(cx_,cy_,cr_*0.5), grav(grav_) {
                 for(int i=0;i<3;i++) {

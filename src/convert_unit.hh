@@ -18,7 +18,7 @@ inline double convert_force(double force_ph,double C_g) {
 }
 
 /** Convert sedimentation force density from physical units to LB units.
- * \param[in] rho_s the LB fluid density.
+ * \param[in] rho_f the LB fluid density.
  * \param[in] rho_s the LB solid density.
  * \param[in] C_g the conversion factor of force density.
  * \return the LB sedimentation force density. */

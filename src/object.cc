@@ -32,7 +32,7 @@ void obj_circle::accel(double x,double y,double X,double Y,double phi,double &ac
 
 /** Compute the level set function of the ellipse as a function of the reference map.
  * \param[in] (X,Y) the reference map position to consider.
- * \paran[in] (sx_,sy_) the axis aspect ratio. 
+ * \param[in] (sx_,sy_) the axis aspect ratio. 
  * \return the level set function. */
 double obj_ellipse::phi(double X,double Y) {
     return sqrt(sx*X*X+sy*Y*Y)-cr;

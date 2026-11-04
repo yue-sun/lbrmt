@@ -35,7 +35,7 @@ static const int extrap_nodes_per_thread=4000;
  * \param[in] bctype_ the boundary condition type.
  * \param[in] nobjs_ the number of all solid objects.
  * \param[in] outdir_ the output directory.
- * \param[in] outdir_ the output directory for multimaps.
+ * \param[in] outdir_mmap_ the output directory for multimaps.
  * \param[in] obsfile_ an optional binary file of boolean flags denoting rigid obstacles.
  * \param[in] ux0_ the initial fluid velocity in the x direction.
  * \param[in] uy0_ the initial fluid velocity in the y direction. */
@@ -731,7 +731,7 @@ void lbrmt_2d::collide() {
  * and the force density for forces acting on the solid nodes (e.g. external force, solid stress).
  * \param[in] fx_fluid the x component of external force density on the fluid nodes.
  * \param[in] fy_fluid the y component of external force density on the fluid nodes.
- * \param[in] bc_type the type of boundary conditions. */
+ * \param[in] bctype the type of boundary conditions. */
 void lbrmt_2d::force_density(double fx_fluid,double fy_fluid,int bctype) {
 #pragma omp parallel for
     for(int j=-2;j<ny+2;j++) {
@@ -837,7 +837,7 @@ void lbrmt_2d::force() {
 }
 
 /** Set the boundary conditions.
- * \param[in] bc_type the type of boundary conditions.*/
+ * \param[in] bctype the type of boundary conditions.*/
 void lbrmt_2d::bc(int bctype) {
     switch(bctype) {
         // Periodic channel (force-driven)
@@ -911,7 +911,7 @@ void lbrmt_2d::obstacle() {
  * \param[in] rho_f fluid density.
  * \param[in] macro_ux the x component of macroscopic velocity.
  * \param[in] macro_uy the y component of macroscopic velocity.
- * \param[in] bc_type the type of boundary conditions.
+ * \param[in] bctype the type of boundary conditions.
  * \param[in] fx_fluid the x component of external force density on the fluid nodes.
  * \param[in] fy_fluid the y component of external force density on the fluid nodes. */
 void lbrmt_2d::initialize(double rho_f,double macro_ux,double macro_uy,int bctype,double fx_fluid,double fy_fluid) {
@@ -926,7 +926,7 @@ void lbrmt_2d::initialize(double rho_f,double macro_ux,double macro_uy,int bctyp
 /** Main solver to step forward in time using the 2D LBRMT.
  * \param[in] niters the number of iterations.
  * \param[in] nout the number of equally-spaced output frames.
- * \param[in] bc_type the type of boundary conditions. 
+ * \param[in] bctype the type of boundary conditions. 
  * \param[in] fx_fluid the x component of external force density on the fluid nodes.
  * \param[in] fy_fluid the y component of external force density on the fluid nodes. */
 void lbrmt_2d::solve(int niters,int nout,int bctype,double fx_fluid,double fy_fluid) {int skip=niters/(nout-1);
@@ -956,7 +956,7 @@ void lbrmt_2d::solve(int niters,int nout,int bctype,double fx_fluid,double fy_fl
 /** Main solver to step forward in time using the 2D LBRMT with timing.
  * \param[in] niters the number of iterations.
  * \param[in] nout the number of equally-spaced output frames.
- * \param[in] bc_type the type of boundary conditions. 
+ * \param[in] bctype the type of boundary conditions. 
  * \param[in] fx_fluid the x component of external force density on the fluid nodes.
  * \param[in] fy_fluid the y component of external force density on the fluid nodes. */
 void lbrmt_2d::solve_time(int niters,int nout,int bctype,double fx_fluid,double fy_fluid) {

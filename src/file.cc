@@ -34,7 +34,7 @@ void safe_fread(void *ptr,size_t size,size_t count,FILE *fp,const char* p) {
 
 /** Function for printing fatal error messages and exiting.
  * \param[in] p a pointer to the message to print.
- * \param[in] status the status code to return with. */
+ * \param[in] code the status code to return with. */
 void fatal_error(const char *p,int code) {
     fprintf(stderr,"Error: %s\n",p);
     exit(code);
