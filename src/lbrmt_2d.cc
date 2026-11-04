@@ -144,31 +144,26 @@ void lbrmt_2d::init_hydro(double rho,double macro_ux,double macro_uy,double fx_f
             int k=j*nxb+i;
 
             // Initialize macroscopic quantities to be of fluid
-            double rho_h=rho_f,ux_h=macro_ux,uy_h=macro_uy,fx_h=fx_fluid,fy_h=fy_fluid;
-            double drho=0.,sum_lambda=0.;
-            // Add transition to solids by looping over each object in mmap on one node; the fluid
-            // force is counted once and each object adds its weighted force
+            double rho_h=rho_f,ux_h=macro_ux,uy_h=macro_uy;
+            double drho=0.,sum_lambda=0.,total_lambda=0.;
+            // Add transition to solids by looping over each object in mmap on one node
             for(int q=0;q<fbase[k].counter_mmap;q++) {
                 ref_map &rmap=fbase[k].mmap[q];  
                 // Initialize the solid fraction and get solid density from the corresponding object ID's obj_field
                 rmap.solid_fraction();
                 sum_lambda+=rmap.lambda;
+                if(rmap.phi<epsilon) total_lambda+=rmap.lambda;
                 double rho_s=of_list[rmap.id]->rho_s;
                 // Compute the Heaviside blur density
                 drho+=rmap.lambda*(rho_s-rho_f);
-                // Compute the Heaviside force density
-                double fx_solid=0.,fy_solid=0.;
-                double x=ax+i-1.5;
-                double y=ay+j-1.5;
-                // Transform xx and yy to the correct object space
-                object *o=of_list[rmap.id]->obj;
-                o->accel(x,y,rmap.X,rmap.Y,rmap.phi,fx_solid,fy_solid);
-                fx_h+=rmap.lambda*fx_solid;
-                fy_h+=rmap.lambda*fy_solid;
             }
             // Where solids overlap, use the lambda-weighted mean solid density (Eq. 31)
             if(sum_lambda>1.) drho/=sum_lambda;
             rho_h+=drho;
+
+            // The force at t=0 is the body force of force_density(); fbase[k] is f[k-2*nxb-2]
+            double fx_h,fy_h;
+            body_force(i-2,j-2,k-2*nxb-2,total_lambda,fx_fluid,fy_fluid,bctype,fx_h,fy_h);
 
             // Open channel B.C. (not reachable: convert_cfg() rejects bctype 2)
             if(bctype==2) {
@@ -808,69 +803,25 @@ void lbrmt_2d::force_density(double fx_fluid,double fy_fluid,int bctype) {
         for(int i=-2;i<nx+2;i++) {
             int k=j*nxb+i;
 
-            double fx_solid=0.,fy_solid=0.;
-            double fx_fluid_mask=0.,fy_fluid_mask=0.;
             f[k].ss=0.;
 
-            // Loop over each object in mmap for one node
-            for(int q=0;q<f[k].counter_mmap;q++) {
-                ref_map &rmap=f[k].mmap[q];
-                if(rmap.phi<epsilon) {
-                    double x=ax+i+0.5;
-                    double y=ay+j+0.5;                    
-                    // Apply extra accelerations to the object (e.g. anchor force, gravity)
-                    double accx=0.,accy=0.;
-                    object *o=of_list[rmap.id]->obj;
-                    o->accel(x,y,rmap.X,rmap.Y,rmap.phi,accx,accy);
-                    fx_solid+=rmap.lambda*accx;
-                    fy_solid+=rmap.lambda*accy;
-                    // Mask out fluid force
-                    fx_fluid_mask+=rmap.lambda*fx_fluid;
-                    fy_fluid_mask+=rmap.lambda*fy_fluid;
+            // Body force: the masked fluid force and the solids' accelerations and wall repulsion
+            double fx_body,fy_body;
+            body_force(i,j,k,f[k].total_lambda,fx_fluid,fy_fluid,bctype,fx_body,fy_body);
 
-                    // Solid–wall repulsion, only in the fully no-slip box
-                    if(bctype==3) {
-                        double force_scale=50.0*of_list[rmap.id]->G; // wall repulsive force
-                        // Strength of the wall force function, w:support range;
-                        const double w=epsilon<=2.?5.:2.*epsilon;
-                        const double winv=1/w,k_rep=force_scale*winv;
-                        double phiv=rmap.phi/epsilon;
-                        // Left and right walls
-                        if(x<=ax+w) {
-                            fx_solid+=k_rep*delta_func_wall((x-ax)*winv)
-                                    *(phiv>-1.?(phiv>1.?0:0.5*(1-phiv*1.)):1);
-                        } else if(x>=bx-w) {
-                            fx_solid-=k_rep*delta_func_wall((bx-x)*winv)
-                                    *(phiv>-1.?(phiv>1.?0:0.5*(1-phiv*1.)):1);
-                        }
-                        // Bottom and top walls
-                        if(y<=ay+w) {
-                            fy_solid+=k_rep*delta_func_wall((y-ay)*winv)
-                                    *(phiv>-1.?(phiv>1.?0:0.5*(1-phiv*1.)):1);
-                        } else if(y>=by-w) {
-                            fy_solid-=k_rep*delta_func_wall((by-y)*winv)
-                                    *(phiv>-1.?(phiv>1.?0:0.5*(1-phiv*1.)):1);
-                        }
-                    }
-
-                    // Store magnitude of solid stress (von Mises)
-                    if(rmap.phi<epsilon&&(i<nx+1&&j<ny+1)) {
+            // Store magnitude of solid stress (von Mises)
+            if(i<nx+1&&j<ny+1) {
+                for(int q=0;q<f[k].counter_mmap;q++) {
+                    ref_map &rmap=f[k].mmap[q];
+                    if(rmap.phi<epsilon) {
                         double s11=0.25*(f[k].sla+f[k+1].sla+f[k].sba+f[k+nxb].sba);
                         double s12=0.25*(f[k].slb+f[k+1].slb+f[k].sbb+f[k+nxb].sbb);
                         double s21=0.25*(f[k].slc+f[k+1].slc+f[k].sbc+f[k+nxb].sbc);
                         double s22=0.25*(f[k].sld+f[k+1].sld+f[k].sbd+f[k+nxb].sbd);
                         double svm=sqrt(1.5*(s11*s11+s22*s22+s12*s12+s21*s21));
                         f[k].ss+=rmap.lambda*svm;
-                    } 
+                    }
                 }
-            }
-
-            // If the solid fraction is greater than 1, then scale the force down by this fraction
-            if(f[k].total_lambda>1.) {
-                fx_solid/=f[k].total_lambda;
-                fy_solid/=f[k].total_lambda;
-                fx_fluid_mask/=f[k].total_lambda;
-                fy_fluid_mask/=f[k].total_lambda;
             }
 
             // Add divergence of solid stress and inverse of detF (overlaps normalized on the edges)
@@ -883,8 +834,8 @@ void lbrmt_2d::force_density(double fx_fluid,double fy_fluid,int bctype) {
             }
 
             // Set net macroscopic force density
-            f[k].Fx=fx_fluid-fx_fluid_mask+fx_solid+divsx;
-            f[k].Fy=fy_fluid-fy_fluid_mask+fy_solid+divsy;
+            f[k].Fx=fx_body+divsx;
+            f[k].Fy=fy_body+divsy;
             f[k].avg_invdetF=invdetF;
         }
     }
@@ -1736,6 +1687,75 @@ inline bool lbrmt_2d::edge_in_blur(int i,int j,int k,const ref_map &rmap_center)
     int k_other=left?k-1:k-nxb;
     int q_other=left?match_id(i-1,j,k_other,rmap_center.id):match_id(i,j-1,k_other,rmap_center.id);
     return q_other!=nobjs&&f[k_other].mmap[q_other].phi<epsilon;
+}
+
+/** Compute the body force density on one node: the fluid force masked by the solids, and the
+ * solids' accelerations and wall repulsion.
+ * \param[in] i the x index of the node, counted from the first physical node.
+ * \param[in] j the y index of the node, counted from the first physical node.
+ * \param[in] k the index of the node in f.
+ * \param[in] total_lambda the total solid fraction of the node.
+ * \param[in] fx_fluid the x component of external force density on the fluid nodes.
+ * \param[in] fy_fluid the y component of external force density on the fluid nodes.
+ * \param[in] bctype the type of boundary conditions.
+ * \param[out] fx_body the x component of the body force density.
+ * \param[out] fy_body the y component of the body force density. */
+inline void lbrmt_2d::body_force(int i,int j,int k,double total_lambda,double fx_fluid,double fy_fluid,int bctype,
+    double &fx_body,double &fy_body) {
+    double fx_solid=0.,fy_solid=0.;
+    double fx_fluid_mask=0.,fy_fluid_mask=0.;
+    // Loop over each object in mmap for one node
+    for(int q=0;q<f[k].counter_mmap;q++) {
+        ref_map &rmap=f[k].mmap[q];
+        if(rmap.phi<epsilon) {
+            double x=ax+i+0.5;
+            double y=ay+j+0.5;                    
+            // Apply extra accelerations to the object (e.g. anchor force, gravity)
+            double accx=0.,accy=0.;
+            object *o=of_list[rmap.id]->obj;
+            o->accel(x,y,rmap.X,rmap.Y,rmap.phi,accx,accy);
+            fx_solid+=rmap.lambda*accx;
+            fy_solid+=rmap.lambda*accy;
+            // Mask out fluid force
+            fx_fluid_mask+=rmap.lambda*fx_fluid;
+            fy_fluid_mask+=rmap.lambda*fy_fluid;
+
+            // Solid–wall repulsion, only in the fully no-slip box
+            if(bctype==3) {
+                double force_scale=50.0*of_list[rmap.id]->G; // wall repulsive force
+                // Strength of the wall force function, w:support range;
+                const double w=epsilon<=2.?5.:2.*epsilon;
+                const double winv=1/w,k_rep=force_scale*winv;
+                double phiv=rmap.phi/epsilon;
+                // Left and right walls
+                if(x<=ax+w) {
+                    fx_solid+=k_rep*delta_func_wall((x-ax)*winv)
+                            *(phiv>-1.?(phiv>1.?0:0.5*(1-phiv*1.)):1);
+                } else if(x>=bx-w) {
+                    fx_solid-=k_rep*delta_func_wall((bx-x)*winv)
+                            *(phiv>-1.?(phiv>1.?0:0.5*(1-phiv*1.)):1);
+                }
+                // Bottom and top walls
+                if(y<=ay+w) {
+                    fy_solid+=k_rep*delta_func_wall((y-ay)*winv)
+                            *(phiv>-1.?(phiv>1.?0:0.5*(1-phiv*1.)):1);
+                } else if(y>=by-w) {
+                    fy_solid-=k_rep*delta_func_wall((by-y)*winv)
+                            *(phiv>-1.?(phiv>1.?0:0.5*(1-phiv*1.)):1);
+                }
+            }
+        }
+    }
+
+    // If the solid fraction is greater than 1, then scale the force down by this fraction
+    if(total_lambda>1.) {
+        fx_solid/=total_lambda;
+        fy_solid/=total_lambda;
+        fx_fluid_mask/=total_lambda;
+        fy_fluid_mask/=total_lambda;
+    }
+    fx_body=fx_fluid-fx_fluid_mask+fx_solid;
+    fy_body=fy_fluid-fy_fluid_mask+fy_solid;
 }
 
 /** Compute contact force.

@@ -204,6 +204,9 @@ class lbrmt_2d {
         /** Test whether either endpoint of a node's left or bottom edge is in an object's blur zone. */
         template<bool left>
         inline bool edge_in_blur(int i,int j,int k,const ref_map &rmap_center);
+        /** Compute the body force density on one node. */
+        inline void body_force(int i,int j,int k,double total_lambda,double fx_fluid,double fy_fluid,int bctype,
+            double &fx_body,double &fy_body);
         /** Compute contact force. */
         inline double contact_force(double phi);
         /** Return the ref_map object index in the mmap that matches the object ID. */
