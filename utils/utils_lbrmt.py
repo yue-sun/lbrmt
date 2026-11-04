@@ -699,17 +699,12 @@ def compute_avg_locs_vels(outdir, fr, eps):
         mask = (remap_mask).astype(bool)
         remapX = np.ma.array(X, mask=mask)
         remapY = np.ma.array(Y, mask=mask)
-        # Create velocity mask
-        speed_mask = (phi_dict[n] < 0.).astype(int)
-        mask = (speed_mask).astype(bool)
-        mux = np.ma.array(ux, mask=mask)
-        muy = np.ma.array(uy, mask=mask)
         # Compute weighted average position
         cpx = np.sum(np.multiply(remapX, maskphi))/np.sum(maskphi)
         cpy = np.sum(np.multiply(remapY, maskphi))/np.sum(maskphi)
         # Compute weighted average velocity
-        cux = np.sum(np.multiply(mux, maskphi))/np.sum(maskphi)
-        cuy = np.sum(np.multiply(muy, maskphi))/np.sum(maskphi)
+        cux = np.sum(np.multiply(ux, maskphi))/np.sum(maskphi)
+        cuy = np.sum(np.multiply(uy, maskphi))/np.sum(maskphi)
         # Store centroid position
         avg_locs.append([cpx, cpy])
         avg_vels.append([cux, cuy])
@@ -718,6 +713,8 @@ def compute_avg_locs_vels(outdir, fr, eps):
 
 
 def heaviside(phi, eps):
+    ''' Smoothed Heaviside function of a level set, i.e. the solid fraction; phi is not modified. '''
+    phi = phi.copy()
     for j in range(phi.shape[0]):
         for i in range(phi.shape[1]):
             if phi[j, i] >= eps:
