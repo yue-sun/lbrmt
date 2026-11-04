@@ -34,7 +34,9 @@ $(error Unsupported operating system "$(detected_OS)": only Darwin (macOS) and L
 endif
 endif
 
-cflags := -Wall -ansi -pedantic
+# Optimized build; the second line reproduces -O0 runs bitwise
+cflags := -Wall -ansi -pedantic -O3
+# cflags := -Wall -ansi -pedantic -O3 -ffp-contract=off
 #-O3 -fsanitize=address
 lp_lflags := -llapack -lblas
 
