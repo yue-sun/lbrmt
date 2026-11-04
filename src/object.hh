@@ -138,13 +138,13 @@ struct obj_standard : public object {
 
 /** A class to define a circle that experiences an acceleration in the y direction (e.g. due to gravity). */
 struct obj_circle : public obj_standard {
-    /** The acceleration to apply in the y direction. */
+    /** The force density to apply in the y direction (e.g. the buoyant weight per unit volume). */
     const double grav;
 
     /** Initialize the class constants, setting the velocity parameters to zero.
      * \param[in] (cx_,cy_) the position of the object center.
      * \param[in] cr_ the object length scale. 
-     * \param[in] grav_ the acceleration in the y direction. */
+     * \param[in] grav_ the force density in the y direction. */
     obj_circle(double cx_,double cy_,double cr_,double grav_=0.) :
         obj_standard(cx_,cy_,cr_), grav(grav_) {}
 
@@ -153,7 +153,7 @@ struct obj_circle : public obj_standard {
      * \param[in] cr_ the object length scale.
      * \param[in] (obj_ux_,obj_uy_) the initial object velocity.
      * \param[in] omega_ the initial object angular velocity.
-     * \param[in] grav_ the acceleration in the y direction. */
+     * \param[in] grav_ the force density in the y direction. */
     obj_circle(double cx_,double cy_,double cr_,double obj_ux_,double obj_uy_,double omega_,double grav_=0.) :
         obj_standard(cx_,cy_,cr_,obj_ux_,obj_uy_,omega_), grav(grav_) {}
 
@@ -173,14 +173,14 @@ struct obj_circle : public obj_standard {
 struct obj_ellipse : public obj_standard {
     /** The aspect ratio of the object axis. */
     const double sx,sy;
-    /** The acceleration to apply in the y direction. */
+    /** The force density to apply in the y direction (e.g. the buoyant weight per unit volume). */
     const double grav;
 
     /** Initialize the class constants, setting the velocity parameters to zero.
      * \param[in] (cx_,cy_) the position of the object center.
      * \param[in] cr_ the object length scale. 
      * \param[in] (sx_,sy_) the axis aspect ratio. 
-     * \param[in] grav_ the acceleration in the y direction. */
+     * \param[in] grav_ the force density in the y direction. */
     obj_ellipse(double cx_,double cy_,double cr_,double sx_,double sy_,double grav_=0.) :
         obj_standard(cx_,cy_,cr_), sx(sx_), sy(sy_), grav(grav_) {}
 
@@ -190,7 +190,7 @@ struct obj_ellipse : public obj_standard {
      * \param[in] (sx_,sy_) the axis aspect ratio. 
      * \param[in] (obj_ux_,obj_uy_) the initial object velocity.
      * \param[in] omega_ the initial object angular velocity.
-     * \param[in] grav_ the acceleration in the y direction. */
+     * \param[in] grav_ the force density in the y direction. */
     obj_ellipse(double cx_,double cy_,double cr_,double sx_,double sy_,
         double obj_ux_,double obj_uy_,double omega_,double grav_=0.) :
         obj_standard(cx_,cy_,cr_,obj_ux_,obj_uy_,omega_), sx(sx_), sy(sy_), grav(grav_) {}
@@ -209,13 +209,13 @@ struct obj_ellipse : public obj_standard {
 
 /** A class to define a square that experiences an acceleration in the y direction (e.g. due to gravity). */
 struct obj_square : public obj_standard {
-    /** The acceleration to apply in the y direction. */
+    /** The force density to apply in the y direction (e.g. the buoyant weight per unit volume). */
     const double grav;
 
     /** Initialize the class constants, setting the velocity parameters to zero.
      * \param[in] (cx_,cy_) the position of the object center.
      * \param[in] cr_ the object length scale. 
-     * \param[in] grav_ the acceleration in the y direction. */
+     * \param[in] grav_ the force density in the y direction. */
     obj_square(double cx_,double cy_,double cr_,double grav_=0.) :
         obj_standard(cx_,cy_,cr_), grav(grav_) {}
 
@@ -224,7 +224,7 @@ struct obj_square : public obj_standard {
      * \param[in] cr_ the object length scale.
      * \param[in] (obj_ux_,obj_uy_) the initial object velocity.
      * \param[in] omega_ the initial object angular velocity.
-     * \param[in] grav_ the acceleration in the y direction. */
+     * \param[in] grav_ the force density in the y direction. */
     obj_square(double cx_,double cy_,double cr_,double obj_ux_,double obj_uy_,double omega_,double grav_=0.) :
         obj_standard(cx_,cy_,cr_,obj_ux_,obj_uy_,omega_), grav(grav_) {}
 
@@ -243,14 +243,14 @@ struct obj_square : public obj_standard {
 /** A class to define a triangle that experiences an acceleration in the y direction (e.g. due to gravity). */
 struct obj_triangle : public obj_standard {
     public:
-        /** The acceleration to apply in the y direction. */
+        /** The force density to apply in the y direction (e.g. the buoyant weight per unit volume). */
         const double grav;
 
         /** Initialize the class constants, setting the velocity parameters to zero.
          * \param[in] (cx_,cy_) the position of the object center.
          * \param[in] cr_ the object length scale. 
          * \param[in] theta the object angle. 
-         * \param[in] grav_ the acceleration in the y direction. */
+         * \param[in] grav_ the force density in the y direction. */
         obj_triangle(double cx_,double cy_,double cr_,double theta,double grav_=0.) :
             obj_standard(cx_,cy_,cr_*0.5), grav(grav_) {
                 for(int i=0;i<3;i++) {
