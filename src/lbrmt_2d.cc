@@ -1405,6 +1405,7 @@ inline void lbrmt_2d::set_layer(int i,int j,int k,int id) {
     // Extrapolation on one node
     double x=ax+i-1.5;
     double y=ay+j-1.5;
+    // Half-width of the scan window; the first scan uses w+1, a 7x7 window
     int w=2;
     double nsolid;
     double sx;  // sum of x_i                
@@ -1476,7 +1477,7 @@ inline void lbrmt_2d::scan_solids(int id,int i,int j,int k,int ll,double x,doubl
         nsolve++;
         if(nsolve>10) printf("time = %g, nsolve = %d, i = %d, j = %d, ll = %d\n",time,nsolve,i,j,ll);
         // END OF CHECK
-        w++; // Default w = 1+1 = 2
+        w++; // First scan: w = 2+1 = 3, a 7x7 window
         nsolid=0.;
         sx=0.,sy=0.,sxx=0.,syy=0.,sxy=0.,sX=0.,sY=0.,sxX=0.,syX=0.,sxY=0.,syY=0.;
         // Clip the scan window to make sure it is not out of the simulation range
