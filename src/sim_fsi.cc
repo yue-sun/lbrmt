@@ -123,7 +123,15 @@ int main(int argc,char **argv) {
         double cx;    // Dimensionless center of solid object in x direction
         double cy;    // Dimensionless center of solid object in y direction
         double cr;    // Dimensionless size of solid object
-        convert_solid_cfg(infile,obj_type,rho_s,G_dim,cx,cy,cr);
+        double rotor_period; // Period of the smooth rotors' drive in LB steps (NaN if not set)
+        convert_solid_cfg(infile,obj_type,rho_s,G_dim,cx,cy,cr,rotor_period);
+        // Only the smooth rotor uses rotor_period, by default one period over the run
+        if(obj_type==5) {
+            if(rotor_period!=rotor_period) rotor_period=niters;
+        } else if(rotor_period==rotor_period) {
+            fprintf(stderr,"Error: rotor_period is only used by obj_type 5 (smooth rotor), not obj_type %d\n",obj_type);
+            exit(1);
+        }
         // The flapper and the rotors are placed at (cx,cy), so only one fits
         if((obj_type==4||obj_type==5||obj_type==6)&&nobjs>1) {
             fprintf(stderr,"Error: obj_type %d places one solid at (cx,cy), so nobjs must be 1, not %d\n",obj_type,nobjs);
@@ -155,7 +163,7 @@ int main(int argc,char **argv) {
                     case 4: os=new obj_flapper(cx*nx,cy*ny,0.1*cr*nx,cr*nx,0.06*cr*nx,0.6*cr*nx,0.,2.1,80000.);
                             objtext="flapper";
                             break;
-                    case 5: os=new obj_smooth_rotor(cx*nx,cy*ny,cr*nx,3.5*cr*nx,cr*nx,0.5*cr*nx,M_PI,M_PI,2*M_PI/niters);
+                    case 5: os=new obj_smooth_rotor(cx*nx,cy*ny,cr*nx,3.5*cr*nx,cr*nx,0.5*cr*nx,M_PI,M_PI,2*M_PI/rotor_period);
                             objtext="smooth rotor";
                             break;
                     case 6: os=new obj_seven_point(cx*nx,cy*ny,70.,10.,0.5*M_PI,2*M_PI/50000.);
@@ -183,6 +191,9 @@ int main(int argc,char **argv) {
                "length scale of solid object            cr:            %g\n"
                "==========================================================================\n",
                objtext.c_str(),rho_s,G_dim,cx,cy,cr);
+        if(obj_type==5) printf("rotor drive period in LB steps          rotor_period:  %g\n"
+                               "==========================================================================\n",
+                               rotor_period);
     }
 
     // Create the solver

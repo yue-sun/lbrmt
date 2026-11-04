@@ -124,7 +124,13 @@ int main(int argc,char **argv) {
         double cx;    // Dimensionless center of solid object in x direction
         double cy;    // Dimensionless center of solid object in y direction
         double cr;    // Dimensionless size of solid object
-        convert_solid_cfg(infile,obj_type,rho_s,G_dim,cx,cy,cr);
+        double rotor_period; // Period of the smooth rotors' drive in LB steps (NaN if not set)
+        convert_solid_cfg(infile,obj_type,rho_s,G_dim,cx,cy,cr,rotor_period);
+        // No solid built here is driven, so a rotor period would have no effect
+        if(rotor_period==rotor_period) {
+            fputs("Error: rotor_period is only used by smooth rotors (obj_type 5), which sim_mix does not build\n",stderr);
+            exit(1);
+        }
 
         double C_rho=1000.0;          // Conversion factor of density
         double C_G=C_rho*dx*dx/dt/dt; // Conversion factor of small-strain shear modulus
