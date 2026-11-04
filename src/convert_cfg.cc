@@ -24,16 +24,14 @@
  * \param[in,out] nu_ph physical fluid kinematic viscosity.
  * \param[in,out] ux0 initial fluid velocity in x direction.
  * \param[in,out] uy0 initial fluid velocity in y direction.
- * \param[in,out] fx_fluid_ph physical fluid force density in x direction.
- * \param[in,out] fy_fluid_ph physical fluid force density in y direction.
+ * \param[in,out] fx_fluid_ph physical fluid force density in x direction (used by bctype 0 only).
  * \param[in,out] Cx length scale.
- * \param[in,out] Crho density scale.
  * \param[in,out] nobjs number of solid objects. */
 void convert_cfg(const char* infile,char* &outdir,char* &outdir_mmap,
     int &niters,int &nout,int &nx,int &ny,double &epsilon,int &bctype,
     double &rho_f,double &Re,double &tau,double &nu_ph,
-    double &ux0,double &uy0,double &fx_fluid_ph,double &fy_fluid_ph,
-    double &Cx,double &Crho,int &nobjs) {
+    double &ux0,double &uy0,double &fx_fluid_ph,
+    double &Cx,int &nobjs) {
     // Check that the input filename ends in '.cfg'
     int l=strlen(infile),ln=1;
     if(l<4) fatal_error("Filename is too short",1);
@@ -57,7 +55,7 @@ void convert_cfg(const char* infile,char* &outdir,char* &outdir_mmap,
     
     // Mark every parameter as not set
     niters=nout=nx=ny=bctype=nobjs=-1;
-    epsilon=rho_f=Re=tau=nu_ph=ux0=uy0=fx_fluid_ph=fy_fluid_ph=Cx=Crho=std::numeric_limits<double>::quiet_NaN();
+    epsilon=rho_f=Re=tau=nu_ph=ux0=uy0=fx_fluid_ph=Cx=std::numeric_limits<double>::quiet_NaN();
 
     // Open the input file and read
     FILE *f=safe_fopen(infile,"r");
@@ -96,9 +94,7 @@ void convert_cfg(const char* infile,char* &outdir,char* &outdir_mmap,
         else if(se(bp,"ux0")) ux0=final_double(ln);
         else if(se(bp,"uy0")) uy0=final_double(ln);
         else if(se(bp,"fx_fluid_ph")) fx_fluid_ph=final_double(ln);
-        else if(se(bp,"fy_fluid_ph")) fy_fluid_ph=final_double(ln);
         else if(se(bp,"Cx")) Cx=final_double(ln);
-        else if(se(bp,"Crho")) Crho=final_double(ln);
         else if(se(bp,"nobjs")) nobjs=final_int(ln);
         ln++;
     }
@@ -119,9 +115,7 @@ void convert_cfg(const char* infile,char* &outdir,char* &outdir_mmap,
     check_set(ux0,"ux0");
     check_set(uy0,"uy0");
     check_set(fx_fluid_ph,"fx_fluid_ph");
-    check_set(fy_fluid_ph,"fy_fluid_ph");
     check_invalid(Cx,"Cx");
-    check_invalid(Crho,"Crho");
     check_invalid(nobjs,"nobjs");
     // Only these boundary conditions are supported, see lbrmt_2d::bc(); bctype 2 is not
     if(bctype!=0&&bctype!=3&&bctype!=4&&bctype!=7&&bctype!=8) {

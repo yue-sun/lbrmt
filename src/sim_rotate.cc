@@ -36,12 +36,10 @@ int main(int argc,char **argv) {
     double ux0;              // Initial fluid velocity in x direction
     double uy0;              // Initial fluid velocity in y direction
     double fx_fluid_ph;      // Physical fluid force density in x direction
-    double fy_fluid_ph;      // Physical fluid force density in y direction
     double Cx;               // Length scale (benchmark dimensionless to physical)
-    double Crho;             // Density scale (benchmark dimensionless to physical)
     int nobjs;               // Number of solid objects
     convert_cfg(infile,outdir,outdir_mmap,niters,nout,nx,ny,epsilon,bctype,
-        rho_f,Re,tau,nu_ph,ux0,uy0,fx_fluid_ph,fy_fluid_ph,Cx,Crho,nobjs);
+        rho_f,Re,tau,nu_ph,ux0,uy0,fx_fluid_ph,Cx,nobjs);
 
     // Set up LB simulation parameters
     double dx=Cx/ny;                // Physical grid spacing

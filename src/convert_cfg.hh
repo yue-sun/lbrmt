@@ -21,8 +21,8 @@ const char cfg_delimiters[]=" \t\r\n";
 void convert_cfg(const char* infile,char* &outdir,char* &outdir_mmap,
     int &niters,int &nout,int &nx,int &ny,double &epsilon,int &bctype,
     double &rho_f,double &Re,double &tau,double &nu_ph,
-    double &ux0,double &uy0,double &fx_fluid_ph,double &fy_fluid_ph,
-    double &Cx,double &Crho,int &nobjs);
+    double &ux0,double &uy0,double &fx_fluid_ph,
+    double &Cx,int &nobjs);
 
 /** Load .cfg file and convert input texts into simulation parameters.
  * for solid objects. */
