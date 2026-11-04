@@ -37,6 +37,7 @@ struct field_diff {
     double max_abs;
     /** The largest absolute value in the first dump. */
     double max_ref;
+    /** Start with no difference recorded. */
     field_diff() : max_abs(0.), max_ref(0.) {}
     /** Compare one pair of values.
      * \param[in] a the value from the first dump.

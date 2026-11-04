@@ -101,9 +101,9 @@ class lbrmt_2d {
         void stream();
         /** Add obstacle. */
         void obstacle();
-        /** Main solve routine, writing nout+1 equally-spaced frames. */
+        /** Main solve routine, writing nout+1 frames, frame f at step f*niters/nout rounded down. */
         void solve(int niters,int nout,int bctype,double fx_fluid=0.,double fy_fluid=0.);
-        /** Main solve routine with timing, writing nout+1 equally-spaced frames. */
+        /** Main solve routine with timing, writing the frames as solve() does. */
         void solve_time(int niters,int nout,int bctype,double fx_fluid=0.,double fy_fluid=0.);
 
         /**************************** Boundary conditions routine ****************************/
