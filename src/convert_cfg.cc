@@ -73,9 +73,9 @@ void convert_cfg(const char* infile,char* &outdir,char* &outdir_mmap,
             bp++;
         }
 
-        // Separate entries in the file by tabs and spaces; if no entries are
+        // Separate entries in the file by tabs, spaces and line endings; if no entries are
         // available then skip this line
-        bp=strtok(buf," \t\n");
+        bp=strtok(buf,cfg_delimiters);
         if(bp==NULL) {ln++;continue;}
 
         // Look for a known keyword, and read in any extra values
@@ -169,9 +169,9 @@ void convert_solid_cfg(const char* infile,int &obj_type,double &rho_s,
             bp++;
         }
 
-        // Separate entries in the file by tabs and spaces; if no entries are
+        // Separate entries in the file by tabs, spaces and line endings; if no entries are
         // available then skip this line
-        bp=strtok(buf," \t\n");
+        bp=strtok(buf,cfg_delimiters);
         if(bp==NULL) {ln++;continue;}
 
         // Look for a known keyword, and read in any extra values
@@ -242,7 +242,7 @@ inline bool se(const char *p1,const char *p2) {
 /** Find the next token in a string, and if none is availble, raise error.
  * \param[in] ln the current line number. */
 char* next_token(int ln) {
-    char *temp=strtok(NULL," \t\n");
+    char *temp=strtok(NULL,cfg_delimiters);
     if(temp==NULL) {
         fprintf(stderr,"Not enough arguments at input line %d\n",ln);
         exit(1);
@@ -253,7 +253,7 @@ char* next_token(int ln) {
 /** Check that there are no subsequent values.
  * \param[in] ln the current line number. */
 void check_no_more(int ln) {
-    if(strtok(NULL," \t\n")!=NULL) {
+    if(strtok(NULL,cfg_delimiters)!=NULL) {
         fprintf(stderr,"Too many arguments at input line %d\n",ln);
         exit(1);
     }

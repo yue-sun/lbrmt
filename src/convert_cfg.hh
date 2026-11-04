@@ -14,6 +14,9 @@
 /** The size of the temporary buffer for parsing the input file. */
 const int cfg_buf_size=512;
 
+/** Separators of the entries on a line; with \r, CRLF files parse like LF ones. */
+const char cfg_delimiters[]=" \t\r\n";
+
 /** Load .cfg file and convert input texts into simulation parameters. */
 void convert_cfg(const char* infile,char* &outdir,char* &outdir_mmap,
     int &niters,int &nout,int &nx,int &ny,double &epsilon,int &bctype,
