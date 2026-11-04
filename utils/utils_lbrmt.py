@@ -32,7 +32,8 @@ def load_mmap_file(outdir, fr):
     ''' Load one multimaps .txt file.'''
     frname = "/fr_%04d" % fr
     filename = outdir+"/mmap"+frname+".txt"
-    contents = np.loadtxt(filename)
+    # Keep the header a row when a frame has no ref_maps
+    contents = np.loadtxt(filename, ndmin=2)
 
     header = contents[0, :]
     nx = int(header[-3])
@@ -77,7 +78,8 @@ def load_mmap_file(outdir, fr):
 def load_mmap_file_full(outdir, fr):
     ''' Load one multimaps .txt file in one np array.'''
     filename = "/fr_%04d" % fr
-    contents = np.loadtxt(outdir+"/mmap"+filename+".txt")
+    # Keep the header a row when a frame has no ref_maps
+    contents = np.loadtxt(outdir+"/mmap"+filename+".txt", ndmin=2)
     header = contents[0, :]
     nx = int(header[-3])
     ny = int(header[-2])
