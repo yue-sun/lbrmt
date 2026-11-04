@@ -3,6 +3,8 @@
  * https://github.com/chr1shr/vdropimpact/blob/master/fileinfo.cc
  * https://github.com/chr1shr/vdropimpact/blob/master/fileinfo.hh */
 
+#include <climits>
+
 #include "convert_cfg.hh"
 #include "file.hh"
 
@@ -53,6 +55,10 @@ void convert_cfg(const char* infile,char* &outdir,char* &outdir_mmap,
     *fp_mmap='/';fp_mmap[1]='m';fp_mmap[2]='m';
     fp_mmap[3]='a';fp_mmap[4]='p';fp_mmap[5]=0;
     
+    // Mark every parameter as not set
+    niters=nout=nx=ny=bctype=nobjs=-1;
+    epsilon=rho_f=Re=tau=nu_ph=ux0=uy0=fx_fluid_ph=fy_fluid_ph=Cx=Crho=std::numeric_limits<double>::quiet_NaN();
+
     // Open the input file and read
     FILE *f=safe_fopen(infile,"r");
     char *buf=new char[cfg_buf_size],*bp;
@@ -110,13 +116,16 @@ void convert_cfg(const char* infile,char* &outdir,char* &outdir_mmap,
     check_invalid(Re,"Re");
     check_invalid(tau,"tau");
     check_invalid(nu_ph,"nu_ph");
-    check_invalid(ux0,"ux0");
-    check_invalid(uy0,"uy0");
-    check_invalid(fx_fluid_ph,"fx_fluid_ph");
-    check_invalid(fy_fluid_ph,"fy_fluid_ph");
+    check_set(ux0,"ux0");
+    check_set(uy0,"uy0");
+    check_set(fx_fluid_ph,"fx_fluid_ph");
+    check_set(fy_fluid_ph,"fy_fluid_ph");
     check_invalid(Cx,"Cx");
     check_invalid(Crho,"Crho");
     check_invalid(nobjs,"nobjs");
+    // The solver writes nout+1 equally-spaced frames, every niters/nout steps
+    if(nout<1) fatal_error("nout must be at least 1",1);
+    if(niters<nout) fatal_error("niters must be at least nout",1);
 }
 
 /** Load .cfg file and convert input texts into simulation parameters
@@ -137,6 +146,10 @@ void convert_solid_cfg(const char* infile,int &obj_type,double &rho_s,
     if(*ip!='.'||ip[1]!='c'||ip[2]!='f'||ip[3]!='g')
         fatal_error("Filename must end in '.cfg'",1);
     
+    // Mark every parameter as not set
+    obj_type=-1;
+    rho_s=G_dim=cx=cy=cr=std::numeric_limits<double>::quiet_NaN();
+
     // Open the input file and read
     FILE *f=safe_fopen(infile,"r");
     char *buf=new char[cfg_buf_size],*bp;
@@ -178,10 +191,16 @@ void convert_solid_cfg(const char* infile,int &obj_type,double &rho_s,
 }
 
 /** Find the next token in a string and interpret it as a double precision 
- * floating point number. If none is availble, it gives an error message.
+ * floating point number. If none is availble or it is not finite, it gives an error message.
  * \param[in] ln the current line number. */
 inline double next_double(int ln) {
-    return atof(next_token(ln));
+    char *tok=next_token(ln),*end;
+    double temp=strtod(tok,&end);
+    if(*end!=0||!(temp-temp==0.)) {
+        fprintf(stderr,"Invalid number \"%s\" at input line %d\n",tok,ln);
+        exit(1);
+    }
+    return temp;
 }
 
 /** Find the next token in a string, interpret it as a double precision 
@@ -197,9 +216,14 @@ inline double final_double(int ln) {
  * that there are no subsequent values.
  * \param[in] ln the current line number. */
 inline int final_int(int ln) {
-    int temp=atoi(next_token(ln));
+    // Read as a double, so that e.g. 1e5 is accepted
+    double temp=next_double(ln);
+    if(temp!=floor(temp)||fabs(temp)>INT_MAX) {
+        fprintf(stderr,"Value at input line %d is not an integer\n",ln);
+        exit(1);
+    }
     check_no_more(ln);
-    return temp;
+    return int(temp);
 }
 
 /** Test to see if two strings are equal.
@@ -230,12 +254,22 @@ void check_no_more(int ln) {
     }
 }
 
-/** Check that a parameter is a valid positive value.
- * \param[in] val the value to check.
+/** Check that a parameter has been set and is not negative.
+ * \param[in] val the value to check (-1 or NaN when not set).
  * \param[in] p the name of the value. */
 void check_invalid(double val,const char *p) {
-    if(val<0) {
+    if(!(val>=0)) {
         fprintf(stderr,"Value of %s either invalid or not set\n",p);
+        exit(1);
+    }
+}
+
+/** Check that a parameter that may be negative has been set.
+ * \param[in] val the value to check (NaN when not set).
+ * \param[in] p the name of the value. */
+void check_set(double val,const char *p) {
+    if(val!=val) {
+        fprintf(stderr,"Value of %s not set\n",p);
         exit(1);
     }
 }

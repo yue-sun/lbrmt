@@ -47,8 +47,11 @@ char* next_token(int ln);
 /** Check that there are no subsequent values. */
 void check_no_more(int ln);
 
-/** Check that a parameter is a valid positive value. */
+/** Check that a parameter has been set and is not negative. */
 void check_invalid(double val,const char *p);
+
+/** Check that a parameter that may be negative has been set. */
+void check_set(double val,const char *p);
 
 /** Generate a random double between two doubles. */
 double rand_ab(double a,double b);
