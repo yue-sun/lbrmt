@@ -27,7 +27,7 @@ void convert_cfg(const char* infile,char* &outdir,char* &outdir_mmap,
 /** Load .cfg file and convert input texts into simulation parameters
  * for solid objects. */
 void convert_solid_cfg(const char* infile,int &obj_type,double &rho_s,
-    double &G_dim,double &cx,double &cy,double &cr,double &rotor_period);
+    double &G_dim,double &cx,double &cy,double &cr,double &drive_period);
 
 /** Find the next token in a string and interpret it as a double precision
  * floating point number. If none is availble, it gives an error message. */

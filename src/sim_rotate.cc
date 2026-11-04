@@ -124,10 +124,10 @@ int main(int argc,char **argv) {
         double cx;    // Dimensionless center of solid object in x direction
         double cy;    // Dimensionless center of solid object in y direction
         double cr;    // Dimensionless size of solid object
-        double rotor_period; // Period of the smooth rotors' drive in LB steps (NaN if not set)
-        convert_solid_cfg(infile,obj_type,rho_s,G_dim,cx,cy,cr,rotor_period);
-        // The rotors complete two drive periods over the run unless the cfg sets rotor_period
-        if(rotor_period!=rotor_period) rotor_period=0.5*niters;
+        double drive_period; // Actuation period of the rotors in LB steps (NaN if not set)
+        convert_solid_cfg(infile,obj_type,rho_s,G_dim,cx,cy,cr,drive_period);
+        // The rotors complete two drive periods over the run unless the cfg sets drive_period
+        if(drive_period!=drive_period) drive_period=0.5*niters;
 
         double C_rho=1000.0;          // Conversion factor of density
         double C_G=C_rho*dx*dx/dt/dt; // Conversion factor of small-strain shear modulus
@@ -150,7 +150,7 @@ int main(int argc,char **argv) {
             for(int k=-1;k<1;k++) {
                 for(int l=-1;l<1;l++) {
                     switch(obj_type) {
-                        case 5: os=new obj_smooth_rotor(cx*nx+0.4*nx*(l+0.5),cy*ny+0.4*nx*(k+0.5),cr*nx,4.*cr*nx,cr*nx,0.5*cr*nx,k%2==0?0.:M_PI/3.,k%2==0?M_PI:-M_PI,2*M_PI/rotor_period);
+                        case 5: os=new obj_smooth_rotor(cx*nx+0.4*nx*(l+0.5),cy*ny+0.4*nx*(k+0.5),cr*nx,4.*cr*nx,cr*nx,0.5*cr*nx,k%2==0?0.:M_PI/3.,k%2==0?M_PI:-M_PI,2*M_PI/drive_period);
                             objtext="smooth rotor";
                             break;
                     }
@@ -167,9 +167,9 @@ int main(int argc,char **argv) {
                "dimensionless solid density             rho_s          %g\n"
                "dimensionless solid shear modulus       G_dim:         %g\n"
                "length scale of solid object            cr:            %g\n"
-               "rotor drive period in LB steps          rotor_period:  %g\n"
+               "drive period in LB steps                drive_period:  %g\n"
                "==========================================================================\n",
-               objtext.c_str(),rho_s,G_dim,cr,rotor_period);
+               objtext.c_str(),rho_s,G_dim,cr,drive_period);
     }
 
     // Create the solver

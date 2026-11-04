@@ -141,9 +141,9 @@ void convert_cfg(const char* infile,char* &outdir,char* &outdir_mmap,
  * \param[in,out] cx dimensionless center of solid object in x direction.
  * \param[in,out] cy dimensionless center of solid object in y direction.
  * \param[in,out] cr dimensionless size of solid object.
- * \param[in,out] rotor_period the smooth rotors' drive period in LB steps (NaN if absent). */
+ * \param[in,out] drive_period the actuation period in LB steps of a driven solid (NaN if absent). */
 void convert_solid_cfg(const char* infile,int &obj_type,double &rho_s,
-    double &G_dim,double &cx,double &cy,double &cr,double &rotor_period) {
+    double &G_dim,double &cx,double &cy,double &cr,double &drive_period) {
     // Check that the input filename ends in '.cfg'
     int l=strlen(infile),ln=1;
     if(l<4) fatal_error("Filename is too short",1);
@@ -153,7 +153,7 @@ void convert_solid_cfg(const char* infile,int &obj_type,double &rho_s,
     
     // Mark every parameter as not set
     obj_type=-1;
-    rho_s=G_dim=cx=cy=cr=rotor_period=std::numeric_limits<double>::quiet_NaN();
+    rho_s=G_dim=cx=cy=cr=drive_period=std::numeric_limits<double>::quiet_NaN();
 
     // Open the input file and read
     FILE *f=safe_fopen(infile,"r");
@@ -181,9 +181,9 @@ void convert_solid_cfg(const char* infile,int &obj_type,double &rho_s,
         else if(se(bp,"cx")) cx=final_double(ln);
         else if(se(bp,"cy")) cy=final_double(ln);
         else if(se(bp,"cr")) cr=final_double(ln);
-        else if(se(bp,"rotor_period")) {
-            rotor_period=final_double(ln);
-            if(!(rotor_period>0)) fatal_error("rotor_period must be positive",1);
+        else if(se(bp,"drive_period")) {
+            drive_period=final_double(ln);
+            if(!(drive_period>0)) fatal_error("drive_period must be positive",1);
         }
         ln++;
     }

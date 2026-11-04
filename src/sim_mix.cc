@@ -124,11 +124,11 @@ int main(int argc,char **argv) {
         double cx;    // Dimensionless center of solid object in x direction
         double cy;    // Dimensionless center of solid object in y direction
         double cr;    // Dimensionless size of solid object
-        double rotor_period; // Period of the smooth rotors' drive in LB steps (NaN if not set)
-        convert_solid_cfg(infile,obj_type,rho_s,G_dim,cx,cy,cr,rotor_period);
-        // No solid built here is driven, so a rotor period would have no effect
-        if(rotor_period==rotor_period) {
-            fputs("Error: rotor_period is only used by smooth rotors (obj_type 5), which sim_mix does not build\n",stderr);
+        double drive_period; // Actuation period of a driven solid in LB steps (NaN if not set)
+        convert_solid_cfg(infile,obj_type,rho_s,G_dim,cx,cy,cr,drive_period);
+        // No solid built here is driven, so an actuation period would have no effect
+        if(drive_period==drive_period) {
+            fputs("Error: drive_period is only used by driven solids (sim_fsi obj_type 4, 5 and 6, and sim_rotate), which sim_mix does not build\n",stderr);
             exit(1);
         }
 

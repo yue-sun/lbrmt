@@ -123,13 +123,15 @@ int main(int argc,char **argv) {
         double cx;    // Dimensionless center of solid object in x direction
         double cy;    // Dimensionless center of solid object in y direction
         double cr;    // Dimensionless size of solid object
-        double rotor_period; // Period of the smooth rotors' drive in LB steps (NaN if not set)
-        convert_solid_cfg(infile,obj_type,rho_s,G_dim,cx,cy,cr,rotor_period);
-        // Only the smooth rotor uses rotor_period, by default one period over the run
-        if(obj_type==5) {
-            if(rotor_period!=rotor_period) rotor_period=niters;
-        } else if(rotor_period==rotor_period) {
-            fprintf(stderr,"Error: rotor_period is only used by obj_type 5 (smooth rotor), not obj_type %d\n",obj_type);
+        double drive_period; // Actuation period of a driven solid in LB steps (NaN if not set)
+        convert_solid_cfg(infile,obj_type,rho_s,G_dim,cx,cy,cr,drive_period);
+        // Default actuation periods: flapper 80000 steps, smooth rotor niters, seven-point rotor 50000
+        bool driven=obj_type==4||obj_type==5||obj_type==6;
+        if(driven) {
+            if(drive_period!=drive_period) drive_period=obj_type==4?80000.:(obj_type==5?niters:50000.);
+        } else if(drive_period==drive_period) {
+            fprintf(stderr,"Error: drive_period is only used by driven solids (obj_type 4 flapper, 5 smooth rotor, "
+                    "6 seven-point rotor), not obj_type %d\n",obj_type);
             exit(1);
         }
         // The flapper and the rotors are placed at (cx,cy), so only one fits
@@ -160,13 +162,13 @@ int main(int argc,char **argv) {
                     case 1: os=new obj_square(cx*nx+(i-sqnobjs/2)*2.5*cr*nx,cy*ny+(j-sqnobjs/2)*2.5*cr*ny,cr*nx,grav);
                             objtext="square";
                             break;
-                    case 4: os=new obj_flapper(cx*nx,cy*ny,0.1*cr*nx,cr*nx,0.06*cr*nx,0.6*cr*nx,0.,2.1,80000.);
+                    case 4: os=new obj_flapper(cx*nx,cy*ny,0.1*cr*nx,cr*nx,0.06*cr*nx,0.6*cr*nx,0.,2.1,drive_period);
                             objtext="flapper";
                             break;
-                    case 5: os=new obj_smooth_rotor(cx*nx,cy*ny,cr*nx,3.5*cr*nx,cr*nx,0.5*cr*nx,M_PI,M_PI,2*M_PI/rotor_period);
+                    case 5: os=new obj_smooth_rotor(cx*nx,cy*ny,cr*nx,3.5*cr*nx,cr*nx,0.5*cr*nx,M_PI,M_PI,2*M_PI/drive_period);
                             objtext="smooth rotor";
                             break;
-                    case 6: os=new obj_seven_point(cx*nx,cy*ny,70.,10.,0.,0.5*M_PI,2*M_PI/50000.);
+                    case 6: os=new obj_seven_point(cx*nx,cy*ny,70.,10.,0.,0.5*M_PI,2*M_PI/drive_period);
                             objtext="7-point rotor";
                             break;
                     case 7: os=new obj_ellipse(cx*nx+(i-sqnobjs/2)*2.5*cr*nx,cy*ny+(j-sqnobjs/2)*2.5*cr*ny,cr*nx,1.,1.5,grav);
@@ -191,9 +193,9 @@ int main(int argc,char **argv) {
                "length scale of solid object            cr:            %g\n"
                "==========================================================================\n",
                objtext.c_str(),rho_s,G_dim,cx,cy,cr);
-        if(obj_type==5) printf("rotor drive period in LB steps          rotor_period:  %g\n"
-                               "==========================================================================\n",
-                               rotor_period);
+        if(driven) printf("drive period in LB steps                drive_period:  %g\n"
+                          "==========================================================================\n",
+                          drive_period);
     }
 
     // Create the solver
