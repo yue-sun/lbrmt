@@ -20,14 +20,12 @@ class ref_map {
         int id;
         /** Determinant of deformation gradient, det(F), i.e. solid volume. */
         double detF;
-        /** Extrapolation reset flag. */
-        int extrap_reset;
 
         /** Instantiate class object. */
         ref_map() {}
         ref_map(double X_,double Y_,double phi_,int id_,double epsilon_) :
             X(X_), Y(Y_), cX(0.), cY(0.), phi(phi_), cc(phi<0.?0:-1),
-            epsilon(epsilon_), id(id_), detF(1.), extrap_reset(0),
+            epsilon(epsilon_), id(id_), detF(1.),
             tf1(0.5/epsilon), tf2(0.5/M_PI), tf3(M_PI/epsilon), lambda(trans_func(phi)) {}
 
         /** Destroy function. */

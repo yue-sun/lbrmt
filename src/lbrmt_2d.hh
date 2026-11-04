@@ -162,8 +162,6 @@ class lbrmt_2d {
         int *thread_offset;
         /** Number of per-thread lists allocated. */
         int thread_list_count;
-        /** Length of the mmap list of each node when the extrapolation started. */
-        int *counter_mmap_before;
         /** Number of (k,id) pairs handled by the last extrap() call. */
         int extrap_count;
         /** Copy constructor, not defined: a copy would free the owned arrays twice. */

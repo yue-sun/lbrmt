@@ -50,7 +50,7 @@ lbrmt_2d::lbrmt_2d(double rho_f_,double Re_,double tau_,double epsilon_,
     nx(nx_), nxb(nx+4), ny(ny_), nyb(ny+4), ax(ax_), bx(bx_), ay(ay_), by(by_),
     bctype(bctype_), ux0(ux0_), uy0(uy0_), nobjs(nobjs_), time(0.),
     fbase(new lattice[nxb*nyb]), f(fbase+2*nxb+2), obs(new bool[nxb*nyb]()), of_list(new obj_field*[nobjs]),
-    thread_list(NULL), thread_offset(NULL), thread_list_count(0), counter_mmap_before(new int[nxb*nyb]()),
+    thread_list(NULL), thread_offset(NULL), thread_list_count(0),
     extrap_count(INT_MAX) {
     // Set up output directory
     set_dir(outdir_,outdir_mmap_);
@@ -80,7 +80,6 @@ lbrmt_2d::~lbrmt_2d() {
     // Free the extrapolation work arrays
     delete [] thread_list;
     delete [] thread_offset;
-    delete [] counter_mmap_before;
     // Free output buffers
     delete [] outdir;
     delete [] outdir_mmap;
@@ -220,20 +219,6 @@ void lbrmt_2d::hydro() {
 
 /** Calculate updated reference map field. */
 void lbrmt_2d::remap() {
-    // Clean up ref_map objects
-#pragma omp parallel for
-    for(int j=0;j<nyb;j++) {
-        for(int i=0;i<nxb;i++) {
-            int k=j*nxb+i;
-            for(int q=0;q<fbase[k].counter_mmap;) {
-                int max_ll=ceil(1.5+sqrt(2.)*epsilon+7);
-                if(fbase[k].mmap[q].cc>max_ll-1) {
-                    fbase[k].mmap[q]=fbase[k].mmap[--fbase[k].counter_mmap];
-                } else q++;
-            }
-        }
-    }
-
 #pragma omp parallel for
     for(int j=0;j<nyb;j++) {
         for(int i=0;i<nxb;i++) {
@@ -243,8 +228,6 @@ void lbrmt_2d::remap() {
             for(int q=0;q<fbase[k].counter_mmap;q++) {
                 ref_map &rmap=fbase[k].mmap[q];
                 rmap.cc=rmap.phi<0.?0:-1;
-                // Reset extrapolation flag for the next extrapolation
-                rmap.extrap_reset=0;
             }
 
             // Reset the components of solid stress at each node
@@ -364,14 +347,17 @@ void lbrmt_2d::extrap() {
         std::vector<int> &l=thread_list[t];
         l.clear();
 
-        // Record the list lengths and collect the solid nodes that seed layer 1
+        // Keep only the solid entries of each list, and collect the solid nodes that seed layer 1
         for(int j=jlo;j<jhi;j++) {
             for(int i=0;i<nxb;i++) {
                 int k=j*nxb+i;
-                counter_mmap_before[k]=fbase[k].counter_mmap;
+                lattice &node=fbase[k];
+                int c=0;
+                for(int q=0;q<node.counter_mmap;q++) if(node.mmap[q].cc==0) node.mmap[c++]=node.mmap[q];
+                node.counter_mmap=c;
                 if(i<2||i>=nxb-2||j<2||j>=nyb-2) continue;
                 for(int q=0;q<fbase[k].counter_mmap;q++) {
-                    if(fbase[k].mmap[q].phi<0.) {
+                    if(fbase[k].mmap[q].cc==0) {
                         l.push_back(k);
                         l.push_back(fbase[k].mmap[q].id);
                     }
@@ -1357,26 +1343,8 @@ inline double lbrmt_2d::eno2(double v0,double v1,double v2,double v3) {
  * \param[in] ll the extrapolation layer ID.
  * \param[in] id the object ID. */
 inline void lbrmt_2d::build_layer(int k,int ll,int id) {
-    int mkid=match_base_id(k,id);
-
-    // Case 1: mmap exists and matching
-    if(mkid!=nobjs) {
-        fbase[k].mmap[mkid].cc=ll;
-        fbase[k].mmap[mkid].extrap_reset++;
-    // Case 2: no mmap exists or matching
-    } else {
-        int d=push_ref_map(k,ref_map(10000.,10000.,100.,id,epsilon));
-        fbase[k].mmap[d].cc=ll;
-        fbase[k].mmap[d].extrap_reset++;
-        // Keep the entries of layers beyond the first in object ID order
-        if(ll>1) {
-            ref_map *m=fbase[k].mmap;
-            while(d>counter_mmap_before[k]&&m[d-1].cc>1&&m[d-1].id>id) {
-                ref_map temp=m[d];m[d]=m[d-1];m[d-1]=temp;
-                d--;
-            }
-        }
-    }
+    int d=push_ref_map(k,ref_map(10000.,10000.,100.,id,epsilon));
+    fbase[k].mmap[d].cc=ll;
 }
 
 /** Test whether a node can still join an extrapolation layer for an object.
@@ -1384,8 +1352,7 @@ inline void lbrmt_2d::build_layer(int k,int ll,int id) {
  * \param[in] id the object ID.
  * \return true if the node can join a layer for the object, false otherwise. */
 inline bool lbrmt_2d::needs_layer(int k,int id) {
-    int mkid=match_base_id(k,id);
-    return mkid==nobjs||(fbase[k].mmap[mkid].cc==-1&&fbase[k].mmap[mkid].extrap_reset==0);
+    return match_base_id(k,id)==nobjs;
 }
 
 /** Add a node to the layer being built for an object, if it can join it.
