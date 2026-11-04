@@ -1456,18 +1456,20 @@ inline void lbrmt_2d::scan_solids(int id,int i,int j,int k,int ll,double x,doubl
 
         // Compute normal n_e
         double displacex=0.,displacey=0.; // Sum of displacement vectors of x_d - x_e
+        // Remember the known nodes of the window for the second pass when the window is the
+        // default 7x7 one, to avoid looking each node up twice
+        const ref_map *known[49];
+        bool use_known=(ihi-ilo+1)*(jhi-jlo+1)<=49;
+        int c=0;
         for(int jj=jlo;jj<=jhi;jj++) {
-            for(int ii=ilo;ii<=ihi;ii++) {
+            for(int ii=ilo;ii<=ihi;ii++,c++) {
                 // Find solid
-                int kk=ii+jj*nxb;
-                int mkkid=match_base_id(kk,id);    
-                if(mkkid!=nobjs) {
-                    int level=fbase[kk].mmap[mkkid].cc; // Level index in the extrapolation zone
-                    if(level>=0&&level<ll) {
-                        // x_e=(i,j), x_d=(ii,jj)
-                        displacex+=ii-i;
-                        displacey+=jj-j;
-                    }
+                const ref_map *rp=known_node(ii+jj*nxb,id,ll);
+                if(use_known) known[c]=rp;
+                if(rp!=NULL) {
+                    // x_e=(i,j), x_d=(ii,jj)
+                    displacex+=ii-i;
+                    displacey+=jj-j;
                 }
             }
         }
@@ -1477,45 +1479,44 @@ inline void lbrmt_2d::scan_solids(int id,int i,int j,int k,int ll,double x,doubl
         double ney=-displacey/displacenorm;
 
         // Weighted least-square extrapolation in the scan window
+        c=0;
         for(int jj=jlo;jj<=jhi;jj++) {
-            for(int ii=ilo;ii<=ihi;ii++) {
+            for(int ii=ilo;ii<=ihi;ii++,c++) {
                 // Find solid
-                int kk=ii+jj*nxb;
-                int mkkid=match_base_id(kk,id);    
-                if(mkkid!=nobjs) {
-                    int level=fbase[kk].mmap[mkkid].cc; // Level index in the extrapolation zone
-                    if(level>=0&&level<ll) {
-                        // Add coordinate-based weighting
-                        // Weighting scheme in RMT3D to incorporate geometric information
-                        static double powr[5]={1.,0.5,0.25,0.125,0.0625};
-                        int idx=abs(jj-j)+abs(ii-i);
-                        double r=idx<5?powr[idx]:pow(0.5,idx); // Change r when level<=2
-                        if(level<=2) {
-                            // Physical vector x'=x_e-x_d
-                            // x_e=(i,j), x_d=(ii,jj)
-                            double xpx=i-ii,xpy=j-jj;
-                            double xpnorm=sqrt(xpx*xpx+xpy*xpy);
-                            // Incorporate geometric when close to interface with n_e
-                            double newr=(xpx*nex+xpy*ney)/xpnorm*r;
-                            r=fmax(0.,newr);
-                        }
-                        nsolid+=r;
-                        counter_solid+=1;
-                        double X=fbase[kk].mmap[mkkid].X,Y=fbase[kk].mmap[mkkid].Y;
-                        double xx=x+ii-i;
-                        double yy=y+jj-j;
-                        sx+=xx*r;
-                        sy+=yy*r;
-                        sxx+=xx*xx*r;
-                        syy+=yy*yy*r;
-                        sxy+=xx*yy*r;
-                        sX+=X*r;
-                        sY+=Y*r;
-                        sxX+=xx*X*r;
-                        syX+=yy*X*r;
-                        sxY+=xx*Y*r;
-                        syY+=yy*Y*r;
+                const ref_map *rp=use_known?known[c]:known_node(ii+jj*nxb,id,ll);
+                if(rp!=NULL) {
+                    int level=rp->cc; // Level index in the extrapolation zone
+                    // Add coordinate-based weighting
+                    // Weighting scheme in RMT3D to incorporate geometric information
+                    // (powers of 0.5 are exact, so the table matches pow(0.5,idx))
+                    static const double powr[7]={1.,0.5,0.25,0.125,0.0625,0.03125,0.015625};
+                    int idx=abs(jj-j)+abs(ii-i);
+                    double r=idx<7?powr[idx]:pow(0.5,idx); // Change r when level<=2
+                    if(level<=2) {
+                        // Physical vector x'=x_e-x_d
+                        // x_e=(i,j), x_d=(ii,jj)
+                        double xpx=i-ii,xpy=j-jj;
+                        double xpnorm=sqrt(xpx*xpx+xpy*xpy);
+                        // Incorporate geometric when close to interface with n_e
+                        double newr=(xpx*nex+xpy*ney)/xpnorm*r;
+                        r=fmax(0.,newr);
                     }
+                    nsolid+=r;
+                    counter_solid+=1;
+                    double X=rp->X,Y=rp->Y;
+                    double xx=x+ii-i;
+                    double yy=y+jj-j;
+                    sx+=xx*r;
+                    sy+=yy*r;
+                    sxx+=xx*xx*r;
+                    syy+=yy*yy*r;
+                    sxy+=xx*yy*r;
+                    sX+=X*r;
+                    sY+=Y*r;
+                    sxX+=xx*X*r;
+                    syX+=yy*X*r;
+                    sxY+=xx*Y*r;
+                    syY+=yy*Y*r;
                 }
             }
         }
@@ -1530,6 +1531,19 @@ inline void lbrmt_2d::scan_solids(int id,int i,int j,int k,int ll,double x,doubl
         ATA22=syy-sy*sy/nsolid;
         detATA=ATA11*ATA22-ATA12*ATA21;
     } while (nsolid<1. && counter_solid<3 && (fabs(detATA)<1e-12));
+}
+
+/** Return the ref_map object of an object at a node if it is known data for the extrapolation of
+ * a layer, i.e. the node is solid or in a lower layer for that object.
+ * \param[in] k the index of the node in the fbase array.
+ * \param[in] id the object ID.
+ * \param[in] ll the extrapolation layer ID being filled.
+ * \return a pointer to the ref_map object, or NULL if the node is not known data. */
+inline const ref_map* lbrmt_2d::known_node(int k,int id,int ll) {
+    int mkid=match_base_id(k,id);
+    if(mkid==nobjs) return NULL;
+    int level=fbase[k].mmap[mkid].cc; // Level index in the extrapolation zone
+    return level>=0&&level<ll?fbase[k].mmap+mkid:NULL;
 }
 
 /** Calculate the deviatoric part of an incompressible solid stress tensor.

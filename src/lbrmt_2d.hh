@@ -158,6 +158,8 @@ class lbrmt_2d {
         inline void build_layer(int i,int j,int k,int ll,std::vector<int> &l,int id);
         /** Set the extrapolated reference map value of each layer in the blur zone positive direction. */
         inline void set_layer(int i,int j,int k,int id);
+        /** Return the ref_map object of an object at a node if it is known data for extrapolating a layer. */
+        inline const ref_map* known_node(int k,int id,int ll);
         /** Scan the window for solids for reference map values extrapolation. */
         inline void scan_solids(int id,int i,int j,int k,int ll,double x,double y,int w,double &nsolid,double &sx,double &sy,double &sxx,double &syy,double &sxy,
             double &sX,double &sY,double &sxX,double &syX,double &sxY,double &syY,double &xavg,double &yavg,double &Xavg,double &Yavg,
