@@ -127,6 +127,11 @@ int main(int argc,char **argv) {
         double cy;    // Dimensionless center of solid object in y direction
         double cr;    // Dimensionless size of solid object
         convert_solid_cfg(infile,obj_type,rho_s,G_dim,cx,cy,cr);
+        // The flapper and the rotors are placed at (cx,cy), so only one fits
+        if((obj_type==4||obj_type==5||obj_type==6)&&nobjs>1) {
+            fprintf(stderr,"Error: obj_type %d places one solid at (cx,cy), so nobjs must be 1, not %d\n",obj_type,nobjs);
+            exit(1);
+        }
 
         double C_rho=1000.0;          // Conversion factor of density
         double C_G=C_rho*dx*dx/dt/dt; // Conversion factor of small-strain shear modulus
