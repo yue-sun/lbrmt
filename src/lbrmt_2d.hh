@@ -101,9 +101,9 @@ class lbrmt_2d {
         void stream();
         /** Add obstacle. */
         void obstacle();
-        /** Main solve routine. */
+        /** Main solve routine, writing nout+1 equally-spaced frames. */
         void solve(int niters,int nout,int bctype,double fx_fluid=0.,double fy_fluid=0.);
-        /** Main solve routine with timing. */
+        /** Main solve routine with timing, writing nout+1 equally-spaced frames. */
         void solve_time(int niters,int nout,int bctype,double fx_fluid=0.,double fy_fluid=0.);
 
         /**************************** Boundary conditions routine ****************************/
@@ -164,6 +164,8 @@ class lbrmt_2d {
         lbrmt_2d(const lbrmt_2d &other);
         /** Copy assignment, not defined, like the copy constructor. */
         lbrmt_2d& operator=(const lbrmt_2d &other);
+        /** The step at which an output frame is written. */
+        inline int frame_step(int fr,int niters,int nout);
         /** Second-order ENO upwinding method. */
         inline double eno2(double v0,double v1,double v2,double v3);
         /** Test whether a node can still join an extrapolation layer for an object. */

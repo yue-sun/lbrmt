@@ -24,7 +24,7 @@ int main(int argc,char **argv) {
     char* outdir=NULL;       // Output directory name
     char* outdir_mmap=NULL;  // Output multimaps directory name
     int niters;              // Number of total simulation iterations
-    int nout;                // Number of output frames
+    int nout;                // Number of output frames after the initial one
     int nx;                  // Number of grid points in x direction
     int ny;                  // Number of grid points in y direction
     double epsilon;          // Blur zone half-width
@@ -197,9 +197,9 @@ int main(int argc,char **argv) {
     clock_gettime(CLOCK_MONOTONIC,&wall_begin);                       // Begin wall time
     clock_t cpu_begin=clock();                                        // Begin CPU clock tick
     // Run simulaton
-    fsi.solve(niters,nout+1,bctype,fx_fluid,fy_fluid);
+    fsi.solve(niters,nout,bctype,fx_fluid,fy_fluid);
     // Run simulaton with timing
-    // fsi.solve_time(niters,nout+1,bctype,fx_fluid,fy_fluid);
+    // fsi.solve_time(niters,nout,bctype,fx_fluid,fy_fluid);
     // Stop measuring time and calculate the elapsed time
     clock_gettime(CLOCK_MONOTONIC,&wall_end);                         // End wall time
     clock_t cpu_end=clock();                                          // End CPU clock tick

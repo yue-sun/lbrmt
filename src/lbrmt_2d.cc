@@ -964,11 +964,11 @@ void lbrmt_2d::initialize(double rho_f,double macro_ux,double macro_uy,int bctyp
 
 /** Main solver to step forward in time using the 2D LBRMT.
  * \param[in] niters the number of iterations.
- * \param[in] nout the number of equally-spaced output frames.
+ * \param[in] nout the number of output intervals (frame f at step f*niters/nout).
  * \param[in] bctype the type of boundary conditions. 
  * \param[in] fx_fluid the x component of external force density on the fluid nodes.
  * \param[in] fy_fluid the y component of external force density on the fluid nodes. */
-void lbrmt_2d::solve(int niters,int nout,int bctype,double fx_fluid,double fy_fluid) {int skip=niters/(nout-1);
+void lbrmt_2d::solve(int niters,int nout,int bctype,double fx_fluid,double fy_fluid) {
     int fr=0;
     output(fr++);
     for(int t=1;t<niters+1;t++) {
@@ -987,14 +987,14 @@ void lbrmt_2d::solve(int niters,int nout,int bctype,double fx_fluid,double fy_fl
         obstacle();
         hydro();
         // diag_total_rho();
-        if(t%skip==0) output(fr++);
+        if(fr<=nout&&t==frame_step(fr,niters,nout)) output(fr++);
         time+=1.0;
     }
 }
 
 /** Main solver to step forward in time using the 2D LBRMT with timing.
  * \param[in] niters the number of iterations.
- * \param[in] nout the number of equally-spaced output frames.
+ * \param[in] nout the number of output intervals (frame f at step f*niters/nout).
  * \param[in] bctype the type of boundary conditions. 
  * \param[in] fx_fluid the x component of external force density on the fluid nodes.
  * \param[in] fy_fluid the y component of external force density on the fluid nodes. */
@@ -1004,7 +1004,6 @@ void lbrmt_2d::solve_time(int niters,int nout,int bctype,double fx_fluid,double 
            time_tsf=0.,time_stress=0.,time_eq=0.,time_collide=0.,time_force=0.;
     clock_t cpu_begin;
 
-    int skip=niters/(nout-1);
     int fr=0;
     output(fr++);
     for(int t=1;t<niters+1;t++) {
@@ -1022,7 +1021,7 @@ void lbrmt_2d::solve_time(int niters,int nout,int bctype,double fx_fluid,double 
         hydro();
         time_hydro+=double(clock()-cpu_begin)/double(CLOCKS_PER_SEC);
 
-        if(t%skip==0) output(fr++);
+        if(fr<=nout&&t==frame_step(fr,niters,nout)) output(fr++);
 
         cpu_begin=clock();
         remap();
@@ -1363,6 +1362,16 @@ void lbrmt_2d::output(int fr) {
             bad_i,bad_j,fr,time);
         exit(1);
     }
+}
+
+/** The step of output frame fr, fr*niters/nout rounded down.
+ * \param[in] fr the frame number, from 0 to nout.
+ * \param[in] niters the number of iterations.
+ * \param[in] nout the number of output intervals.
+ * \return The step of the frame. */
+inline int lbrmt_2d::frame_step(int fr,int niters,int nout) {
+    // Multiply in a long, since fr*niters can overflow an int
+    return int(long(fr)*niters/nout);
 }
 
 /** Second-order ENO upwinding method. */

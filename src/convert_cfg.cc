@@ -13,7 +13,7 @@
  * \param[in,out] outdir output directory name.
  * \param[in,out] outdir_mmap output multimaps directory name.
  * \param[in,out] niters number of total simulation iterations.
- * \param[in,out] nout number of output frames.
+ * \param[in,out] nout number of output frames after the initial one.
  * \param[in,out] nx number of grid points in x direction.
  * \param[in,out] ny number of grid points in y direction.
  * \param[in,out] epsilon blur zone half-width.
@@ -127,7 +127,7 @@ void convert_cfg(const char* infile,char* &outdir,char* &outdir_mmap,
         fprintf(stderr,"bctype 8 (Taylor–Green vortex) needs ny of at least 40, not %d\n",ny);
         exit(1);
     }
-    // The solver writes nout+1 equally-spaced frames, every niters/nout steps
+    // The solver writes nout+1 frames, frame f at step f*niters/nout
     if(nout<1) fatal_error("nout must be at least 1",1);
     if(niters<nout) fatal_error("niters must be at least nout",1);
 }
