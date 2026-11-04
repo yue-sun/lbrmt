@@ -443,8 +443,9 @@ void lbrmt_2d::total_solid_fraction() {
     }
 }
 
-/** Calculate all stress for all solid nodes; the edges on the right and top walls are not built.
- * Where solids overlap, an edge's stress is divided by the edge's total solid fraction (Eq. 31). */
+/** Calculate all stress for all solid nodes, on the edges with an endpoint in a blur zone; the edges
+ * on the right and top walls are not built. Where solids overlap, an edge's stress is divided by the
+ * edge's total solid fraction (Eq. 31). */
 void lbrmt_2d::compute_stress() {
     // Perform any object-specific calculations prior to the stress computation
     for(int q=0;q<nobjs;q++) {
@@ -462,10 +463,8 @@ void lbrmt_2d::compute_stress() {
             if(f[k].counter_mmap>1) {
                 for(int q=0;q<f[k].counter_mmap;q++) {
                     ref_map &rmap_center=f[k].mmap[q];
-                    if(rmap_center.phi<epsilon) {
-                        weight_left+=edge_weight<true>(i,j,k,rmap_center);
-                        weight_bottom+=edge_weight<false>(i,j,k,rmap_center);
-                    }
+                    if(edge_in_blur<true>(i,j,k,rmap_center)) weight_left+=edge_weight<true>(i,j,k,rmap_center);
+                    if(edge_in_blur<false>(i,j,k,rmap_center)) weight_bottom+=edge_weight<false>(i,j,k,rmap_center);
                 }
             }
 
@@ -473,24 +472,22 @@ void lbrmt_2d::compute_stress() {
             for(int q=0;q<f[k].counter_mmap;q++) {
                 ref_map &rmap_center=f[k].mmap[q];
 
-                // Construct edge stresses 1 grid point larger than blur zone
-                if(rmap_center.phi<epsilon) {
-                    int id=rmap_center.id;
-                    object *o=of_list[id]->obj;
-                    double G=of_list[id]->G;
+                // Build the edges with an endpoint in the blur zone
+                bool build_left=edge_in_blur<true>(i,j,k,rmap_center);
+                bool build_bottom=edge_in_blur<false>(i,j,k,rmap_center);
+                if(!build_left&&!build_bottom) continue;
+                int id=rmap_center.id;
+                object *o=of_list[id]->obj;
+                double G=of_list[id]->G;
 
-                    // Set left edge solid stress
+                // Solid stress, then collision stress when mmap has more than one ref_map
+                if(build_left) {
                     solid_stress<true>(i,j,k,id,rmap_center,o,G,weight_left);
-                    // Set down edge solid stress
+                    if(f[k].counter_mmap>1) collision_stress<true>(i,j,k,id,q,rmap_center,o,G);
+                }
+                if(build_bottom) {
                     solid_stress<false>(i,j,k,id,rmap_center,o,G,weight_bottom);
-
-                    // Collision detection is triggered only when mmap has more than 2 ref_map
-                    if(f[k].counter_mmap>1) {
-                        // Compute left edge collision stress
-                        collision_stress<true>(i,j,k,id,q,rmap_center,o,G);
-                        // Compute down edge collision stress
-                        collision_stress<false>(i,j,k,id,q,rmap_center,o,G);
-                    }
+                    if(f[k].counter_mmap>1) collision_stress<false>(i,j,k,id,q,rmap_center,o,G);
                 }
             }
         }
@@ -662,7 +659,8 @@ void lbrmt_2d::collision_stress(int i,int j,int k,int id,int q,ref_map &rmap_cen
         double p2,p2x,p2y;
         int id2=f[k].mmap[q2].id;
         ref_map rmap_center2=f[k].mmap[q2];
-        if((rmap_center2.phi<epsilon)) {
+        // The other object's side of the same edge
+        if(edge_in_blur<left>(i,j,k,rmap_center2)) {
             if(left) {
                 // Instantiate the five neighboring nodes for stress computation (six in total)
                 // Look up the neighbors' entries before binding references
@@ -1711,6 +1709,20 @@ inline double lbrmt_2d::edge_weight(int i,int j,int k,const ref_map &rmap_center
     int q_other=left?match_id(i-1,j,k_other,rmap_center.id):match_id(i,j-1,k_other,rmap_center.id);
     if(q_other==nobjs) return 0.;
     return heaviside(0.5*(rmap_center.phi+f[k_other].mmap[q_other].phi));
+}
+
+/** Test whether either endpoint of a node's left or bottom edge is in an object's blur zone.
+ * \param[in] i the x index.
+ * \param[in] j the y index.
+ * \param[in] k the index of the node in the f array.
+ * \param[in] rmap_center the object's ref_map at the node.
+ * \return true if the edge's stresses are built for the object, false otherwise. */
+template<bool left>
+inline bool lbrmt_2d::edge_in_blur(int i,int j,int k,const ref_map &rmap_center) {
+    if(rmap_center.phi<epsilon) return true;
+    int k_other=left?k-1:k-nxb;
+    int q_other=left?match_id(i-1,j,k_other,rmap_center.id):match_id(i,j-1,k_other,rmap_center.id);
+    return q_other!=nobjs&&f[k_other].mmap[q_other].phi<epsilon;
 }
 
 /** Compute contact force.
