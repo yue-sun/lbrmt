@@ -32,10 +32,13 @@ void obj_circle::accel(double x,double y,double X,double Y,double phi,double &ac
 
 /** Compute the level set function of the ellipse as a function of the reference map.
  * \param[in] (X,Y) the reference map position to consider.
- * \param[in] (sx_,sy_) the axis aspect ratio. 
  * \return the level set function. */
 double obj_ellipse::phi(double X,double Y) {
-    return sqrt(sx*X*X+sy*Y*Y)-cr;
+    double gx=sx*X,gy=sy*Y,g=sqrt(gx*gx+gy*gy);
+    // At the center
+    if(g==0.) return -cr/sqrt(sx>sy?sx:sy);
+    double r=sqrt(sx*X*X+sy*Y*Y);
+    return (r-cr)*r/g;
 }
 
 /** Apply a gravitational acceleration to the ellipse.
