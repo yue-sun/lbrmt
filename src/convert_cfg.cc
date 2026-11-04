@@ -17,7 +17,7 @@
  * \param[in,out] nx number of grid points in x direction.
  * \param[in,out] ny number of grid points in y direction.
  * \param[in,out] epsilon blur zone half-width.
- * \param[in,out] bctype fluid boundary conditions.
+ * \param[in,out] bctype fluid boundary conditions (0, 3, 4, 7 or 8).
  * \param[in,out] rho_f dimensionless fluid density.
  * \param[in,out] Re Reynolds number.
  * \param[in,out] tau LB relaxation time.
@@ -123,9 +123,9 @@ void convert_cfg(const char* infile,char* &outdir,char* &outdir_mmap,
     check_invalid(Cx,"Cx");
     check_invalid(Crho,"Crho");
     check_invalid(nobjs,"nobjs");
-    // Only these boundary conditions are implemented, see lbrmt_2d::bc()
-    if(bctype!=0&&bctype!=2&&bctype!=3&&bctype!=4&&bctype!=7&&bctype!=8) {
-        fprintf(stderr,"Value of bctype %d is not supported: use 0, 2, 3, 4, 7 or 8\n",bctype);
+    // Only these boundary conditions are supported, see lbrmt_2d::bc(); bctype 2 is not
+    if(bctype!=0&&bctype!=3&&bctype!=4&&bctype!=7&&bctype!=8) {
+        fprintf(stderr,"Value of bctype %d is not supported: use 0, 3, 4, 7 or 8\n",bctype);
         exit(1);
     }
     // The solver writes nout+1 equally-spaced frames, every niters/nout steps

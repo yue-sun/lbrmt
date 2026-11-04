@@ -165,7 +165,7 @@ void lbrmt_2d::init_hydro(double rho,double macro_ux,double macro_uy,double fx_f
             if(sum_lambda>1.) drho/=sum_lambda;
             rho_h+=drho;
 
-            // Open channel B.C.
+            // Open channel B.C. (not reachable: convert_cfg() rejects bctype 2)
             if(bctype==2) {
                 // Inlet: set velocity
                 if(i<2) ux_h=Re*nu/ny;
@@ -878,7 +878,7 @@ void lbrmt_2d::bc(int bctype) {
     switch(bctype) {
         // Periodic channel (force-driven)
         case 0: pbc_lbm();break;
-        // Open channel (pressure)
+        // Open channel (pressure), not reachable: convert_cfg() rejects bctype 2
         case 2: obc_lbm();break;
         // Fully no-slip box
         case 3: fnbc_lbm();break;
@@ -1126,7 +1126,8 @@ void lbrmt_2d::pbc_lbm() {
 
 /** Open channel boundary conditions for lbm variables.
  *  West inlet, east outlet.
- *  North no-slip, south no-slip.  */
+ *  North no-slip, south no-slip.
+ *  Not reachable: convert_cfg() rejects bctype 2. */
 void lbrmt_2d::obc_lbm() {
     // West inlet
 #pragma omp parallel for

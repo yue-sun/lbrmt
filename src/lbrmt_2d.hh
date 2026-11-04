@@ -109,7 +109,7 @@ class lbrmt_2d {
         /**************************** Boundary conditions routine ****************************/
         /** Periodic channel boundary conditions for lbm variables. */
         void pbc_lbm();
-        /** Open channel boundary conditions for lbm variables. */
+        /** Open channel boundary conditions for lbm variables (not reachable: bctype 2 is rejected). */
         void obc_lbm();
         /** Fully no-slip box boundary conditions for lbm variables. */
         void fnbc_lbm();
