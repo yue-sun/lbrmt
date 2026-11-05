@@ -1057,7 +1057,6 @@ void lbrmt_2d::solve_time(int niters,int nout,int bctype,double fx_fluid,double 
  *  North no-slip, south no-slip.  */
 void lbrmt_2d::pbc_lbm() {
     // West inlet
-#pragma omp parallel for
     for(int j=0;j<ny;j++) {
         int k=j*nxb-1;
         f[k].f1=f[k+nx].f1;
@@ -1065,7 +1064,6 @@ void lbrmt_2d::pbc_lbm() {
         f[k].f8=f[k+nx].f8;
     }
     // East outlet
-#pragma omp parallel for
     for(int j=0;j<ny;j++) {
         int k=j*nxb+nx;
         f[k].f3=f[k-nx].f3;
@@ -1073,7 +1071,6 @@ void lbrmt_2d::pbc_lbm() {
         f[k].f7=f[k-nx].f7;
     }
     // North solid
-#pragma omp parallel for
     for(int i=0;i<nx;i++) {
         int k=nxb*ny+i;
         f[k].f4=f[k-nxb].f2;
@@ -1081,7 +1078,6 @@ void lbrmt_2d::pbc_lbm() {
         f[k].f8=f[k-nxb+1].f6;
     }
     // South solid
-#pragma omp parallel for
     for(int i=0;i<nx;i++) {
         int k=i-nxb;
         f[k].f2=f[k+nxb].f4;
@@ -1104,7 +1100,6 @@ void lbrmt_2d::pbc_lbm() {
  *  Not reachable: convert_cfg() rejects bctype 2. */
 void lbrmt_2d::obc_lbm() {
     // West inlet
-#pragma omp parallel for
     for(int j=-1;j<ny+1;j++) {
         int k=j*nxb-1;
         double ux=Re*nu/ny,uy=0.;
@@ -1115,7 +1110,6 @@ void lbrmt_2d::obc_lbm() {
         f[k].f8=w2*rho*(1.+( ux-uy)/cs2+0.5*( ux-uy)*( ux-uy)/cs4-0.5*usq/cs2);
     }
     // East outlet
-#pragma omp parallel for
     for(int j=-1;j<ny+1;j++) {
         int k=j*nxb+nx;
         double ux=f[k-1].ux,uy=f[k-1].uy;
@@ -1126,7 +1120,6 @@ void lbrmt_2d::obc_lbm() {
         f[k].f7=w2*rho*(1.+(-ux-uy)/cs2+0.5*(-ux-uy)*(-ux-uy)/cs4-0.5*usq/cs2);
     }
     // North solid
-#pragma omp parallel for
     for(int i=0;i<nx;i++) {
         int k=nxb*ny+i;
         f[k].f4=f[k-nxb].f2;
@@ -1134,7 +1127,6 @@ void lbrmt_2d::obc_lbm() {
         f[k].f8=f[k-nxb+1].f6;
     }
     // South solid
-#pragma omp parallel for
     for(int i=0;i<nx;i++) {
         int k=i-nxb;
         f[k].f2=f[k+nxb].f4;
@@ -1148,7 +1140,6 @@ void lbrmt_2d::obc_lbm() {
  *  North no-slip, south no-slip.  */
 void lbrmt_2d::fnbc_lbm() {
     // West inlet
-#pragma omp parallel for
     for(int j=0;j<ny;j++) {
         int k=j*nxb-1;
         f[k].f1=f[k+1].f3;
@@ -1156,7 +1147,6 @@ void lbrmt_2d::fnbc_lbm() {
         f[k].f8=f[k-nxb+1].f6;
     }
     // East outlet
-#pragma omp parallel for
     for(int j=0;j<ny;j++) {
         int k=j*nxb+nx;
         f[k].f3=f[k-1].f1;
@@ -1164,7 +1154,6 @@ void lbrmt_2d::fnbc_lbm() {
         f[k].f7=f[k-nxb-1].f5;
     }
     // North solid
-#pragma omp parallel for
     for(int i=0;i<nx;i++) {
         int k=nxb*ny+i;
         f[k].f4=f[k-nxb].f2;
@@ -1172,7 +1161,6 @@ void lbrmt_2d::fnbc_lbm() {
         f[k].f8=f[k-nxb+1].f6;
     }
     // South solid
-#pragma omp parallel for
     for(int i=0;i<nx;i++) {
         int k=i-nxb;
         f[k].f2=f[k+nxb].f4;
@@ -1194,7 +1182,6 @@ void lbrmt_2d::fnbc_lbm() {
  *  North periodic, south periodic.  */
 void lbrmt_2d::fpbc_lbm(){
     // West inlet
-#pragma omp parallel for
     for(int j=0;j<ny;j++) {
         int k=j*nxb-1;
         f[k].f1=f[k+nx].f1;
@@ -1202,7 +1189,6 @@ void lbrmt_2d::fpbc_lbm(){
         f[k].f8=f[k+nx].f8;
     }
     // East outlet
-#pragma omp parallel for
     for(int j=0;j<ny;j++) {
         int k=j*nxb+nx;
         f[k].f3=f[k-nx].f3;
@@ -1210,7 +1196,6 @@ void lbrmt_2d::fpbc_lbm(){
         f[k].f7=f[k-nx].f7;
     }
     // North outlet
-#pragma omp parallel for
     for(int i=0;i<nx;i++) {
         int k=nxb*ny+i;
         int kk=i;
@@ -1219,7 +1204,6 @@ void lbrmt_2d::fpbc_lbm(){
         f[k].f8=f[kk].f8;
     }
     // South outlet
-#pragma omp parallel for
     for(int i=0;i<nx;i++) {
         int k=i-nxb;
         int kk=nxb*(ny-1)+i;
@@ -1244,7 +1228,6 @@ void lbrmt_2d::ldc_lbm() {
     // Wall boundary velocity
     double ux_wall=Re/ny*nu;
     // West inlet
-#pragma omp parallel for
     for(int j=0;j<ny;j++) {
         int k=j*nxb-1;
         f[k].f1=f[k+1].f3;
@@ -1252,7 +1235,6 @@ void lbrmt_2d::ldc_lbm() {
         f[k].f8=f[k-nxb+1].f6;
     }
     // East outlet
-#pragma omp parallel for
     for(int j=0;j<ny;j++) {
         int k=j*nxb+nx;
         f[k].f3=f[k-1].f1;
@@ -1260,7 +1242,6 @@ void lbrmt_2d::ldc_lbm() {
         f[k].f7=f[k-nxb-1].f5;
     }
     // North solid
-#pragma omp parallel for
     for(int i=-1;i<nx+1;i++) {
         int k=nxb*ny+i;
         // Moving wall bounce-back, p.p 180 Kruger's book
@@ -1269,7 +1250,6 @@ void lbrmt_2d::ldc_lbm() {
         f[k].f8=f[k-nxb+1].f6+1./6*rho_f*ux_wall;
     }
     // South solid
-#pragma omp parallel for
     for(int i=-1;i<nx+1;i++) {
         int k=i-nxb;
         f[k].f2=f[k+nxb].f4;
