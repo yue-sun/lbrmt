@@ -164,6 +164,8 @@ class lbrmt_2d {
         int thread_list_count;
         /** Number of (k,id) pairs handled by the last extrap() call. */
         int extrap_count;
+        /** Number of fluid entries whose map folded (det<=0) in remap() since the last frame. */
+        int fold_fluid_count;
         /** Copy constructor, not defined: a copy would free the owned arrays twice. */
         lbrmt_2d(const lbrmt_2d &other);
         /** Copy assignment, not defined, like the copy constructor. */

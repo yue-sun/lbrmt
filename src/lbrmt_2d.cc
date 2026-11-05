@@ -51,7 +51,7 @@ lbrmt_2d::lbrmt_2d(double rho_f_,double Re_,double tau_,double epsilon_,
     bctype(bctype_), ux0(ux0_), uy0(uy0_), nobjs(nobjs_), time(0.),
     fbase(new lattice[nxb*nyb]), f(fbase+2*nxb+2), obs(new bool[nxb*nyb]()), of_list(new obj_field*[nobjs]),
     thread_list(NULL), thread_offset(NULL), thread_list_count(0),
-    extrap_count(INT_MAX) {
+    extrap_count(INT_MAX), fold_fluid_count(0) {
     // Set up output directory
     set_dir(outdir_,outdir_mmap_);
     // Set up rigid obstacles boolean array (value-initialized to no obstacles above)
@@ -217,7 +217,7 @@ void lbrmt_2d::hydro() {
     }
 }
 
-/** Calculate updated reference map field. */
+/** Calculate updated reference map field; the run stops if the map of a solid entry folds. */
 void lbrmt_2d::remap() {
 #pragma omp parallel for
     for(int j=0;j<nyb;j++) {
@@ -239,7 +239,8 @@ void lbrmt_2d::remap() {
         }
     }
 
-#pragma omp parallel for
+    int folded=0;
+#pragma omp parallel for reduction(+:folded)
     for(int j=0;j<ny;j++) {
         for(int i=0;i<nx;i++) {
             int k=j*nxb+i;
@@ -294,6 +295,18 @@ void lbrmt_2d::remap() {
                         f[k].mmap[q].cY=0.;
                     }
                     
+                    // Stop if the map of a solid entry folds; count the folds of fluid entries
+                    if(!(Xx*Yy-Xy*Yx>0.)) {
+                        if(f[k].mmap[q].cc==0) {
+#pragma omp critical(lbrmt_abort)
+                            {
+                                fprintf(stderr,"Folded reference map (det<=0) of a solid in remap(), t=%g, id=%d, i=%d, j=%d, phi=%g\n",
+                                    time,id,i,j,f[k].mmap[q].phi);
+                                exit(1);
+                            }
+                        } else folded++;
+                    }
+
                     // Compute determinant of deformation gradient tensor
                     double detF=calc_detF(Xx,Xy,Yx,Yy);
                     f[k].mmap[q].detF=detF;
@@ -305,6 +318,7 @@ void lbrmt_2d::remap() {
             }
         }
     }
+    fold_fluid_count+=folded;
 
 #pragma omp parallel for
     for(int j=0;j<nyb;j++) {
@@ -491,7 +505,7 @@ void lbrmt_2d::compute_stress() {
     }
 }
 
-/** Helper function to calculate penalized-incompressible solid stress tensor.
+/** Helper function to calculate penalized-incompressible solid stress tensor; stops if the map folds.
  * \param[in] i the x index.
  * \param[in] j the y index.
  * \param[in] k the index of solid node in the f array.
@@ -566,6 +580,16 @@ void lbrmt_2d::solid_stress(int i,int j,int k,int id,ref_map &rmap_center,object
         Yy=rmap_center.Y-rmap_lower_center.Y;
     }
         
+    // Stop if the map folds, as F would be inverted
+    if(!(Xx*Yy-Xy*Yx>0.)) {
+#pragma omp critical(lbrmt_abort)
+        {
+            fprintf(stderr,"Folded reference map (det<=0) in solid_stress() %s, t=%g, id=%d, i=%d, j=%d\n",
+                left?"left":"bottom",time,id,i,j);
+            exit(1);
+        }
+    }
+
     // Calculate the determinant of F and B'
     // Also apply an active component F_a from the object's actuate() function
     calc_fft(X,Y,Xx,Xy,Yx,Yy,J,BP11,BP12,BP21,BP22,o);
@@ -1304,6 +1328,12 @@ void lbrmt_2d::output(int fr) {
     fclose(fp);
     fclose(fp_mmap);
     printf("Output %d done.\n",fr);
+    // Report the fluid entries whose map folded since the last frame
+    if(fold_fluid_count>0) {
+        fprintf(stderr,"Warning: %d fluid-side ref_map entries had a folded reference map (det<=0) "
+            "since the last frame (frame %d, t=%g)\n",fold_fluid_count,fr,time);
+        fold_fluid_count=0;
+    }
     // Stop a run that has blown up, after writing this frame
     if(bad_i>=0) {
         fprintf(stderr,"Error: non-finite density or velocity at (i,j)=(%d,%d) in frame %d, t=%g\n",
