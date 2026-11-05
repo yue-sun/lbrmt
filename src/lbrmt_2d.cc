@@ -256,16 +256,22 @@ void lbrmt_2d::remap() {
                     if(u>0.) {
                         int id_right=match_id(i+1,j,k+1,id),id_left=match_id(i-1,j,k-1,id),id_left_2=match_id(i-2,j,k-2,id);
                         if(id_right==nobjs||id_left==nobjs||id_left_2==nobjs) {
-                            fprintf(stderr,"Can't match in remap() u>0, t=%g, id=%d, i=%d, j=%d\n",time,id,i,j);
-                            exit(1);
+#pragma omp critical(lbrmt_abort)
+                            {
+                                fprintf(stderr,"Can't match in remap() u>0, t=%g, id=%d, i=%d, j=%d\n",time,id,i,j);
+                                exit(1);
+                            }
                         }
                         Xx=eno2(f[k+1].mmap[id_right].X,f[k].mmap[q].X,f[k-1].mmap[id_left].X,f[k-2].mmap[id_left_2].X);
                         Yx=eno2(f[k+1].mmap[id_right].Y,f[k].mmap[q].Y,f[k-1].mmap[id_left].Y,f[k-2].mmap[id_left_2].Y);
                     } else {
                         int id_left=match_id(i-1,j,k-1,id),id_right=match_id(i+1,j,k+1,id),id_right_2=match_id(i+2,j,k+2,id);
                         if(id_left==nobjs||id_right==nobjs||id_right_2==nobjs) {
-                            fprintf(stderr,"Can't match in remap() u<0, t=%g, id=%d, i=%d, j=%d\n",time,id,i,j);
-                            exit(1);
+#pragma omp critical(lbrmt_abort)
+                            {
+                                fprintf(stderr,"Can't match in remap() u<0, t=%g, id=%d, i=%d, j=%d\n",time,id,i,j);
+                                exit(1);
+                            }
                         }
                         Xx=-eno2(f[k-1].mmap[id_left].X,f[k].mmap[q].X,f[k+1].mmap[id_right].X,f[k+2].mmap[id_right_2].X);
                         Yx=-eno2(f[k-1].mmap[id_left].Y,f[k].mmap[q].Y,f[k+1].mmap[id_right].Y,f[k+2].mmap[id_right_2].Y);
@@ -273,16 +279,22 @@ void lbrmt_2d::remap() {
                     if(v>0.) {
                         int id_top=match_id(i,j+1,k+nxb,id),id_bottom=match_id(i,j-1,k-nxb,id),id_bottom_2=match_id(i,j-2,k-2*nxb,id);
                         if(id_top==nobjs||id_bottom==nobjs||id_bottom_2==nobjs) {
-                            fprintf(stderr,"Can't match in remap() v>0, t=%g, id=%d, i=%d, j=%d\n",time,id,i,j);
-                            exit(1);
+#pragma omp critical(lbrmt_abort)
+                            {
+                                fprintf(stderr,"Can't match in remap() v>0, t=%g, id=%d, i=%d, j=%d\n",time,id,i,j);
+                                exit(1);
+                            }
                         }
                         Xy=eno2(f[k+nxb].mmap[id_top].X,f[k].mmap[q].X,f[k-nxb].mmap[id_bottom].X,f[k-2*nxb].mmap[id_bottom_2].X);
                         Yy=eno2(f[k+nxb].mmap[id_top].Y,f[k].mmap[q].Y,f[k-nxb].mmap[id_bottom].Y,f[k-2*nxb].mmap[id_bottom_2].Y);
                     } else {
                         int id_bottom=match_id(i,j-1,k-nxb,id),id_top=match_id(i,j+1,k+nxb,id),id_top_2=match_id(i,j+2,k+2*nxb,id);
                         if(id_bottom==nobjs||id_top==nobjs||id_top_2==nobjs) {
-                            fprintf(stderr,"Can't match in remap() v<0, t=%g, id=%d, i=%d, j=%d\n",time,id,i,j);
-                            exit(1);
+#pragma omp critical(lbrmt_abort)
+                            {
+                                fprintf(stderr,"Can't match in remap() v<0, t=%g, id=%d, i=%d, j=%d\n",time,id,i,j);
+                                exit(1);
+                            }
                         }
                         Xy=-eno2(f[k-nxb].mmap[id_bottom].X,f[k].mmap[q].X,f[k+nxb].mmap[id_top].X,f[k+2*nxb].mmap[id_top_2].X);
                         Yy=-eno2(f[k-nxb].mmap[id_bottom].Y,f[k].mmap[q].Y,f[k+nxb].mmap[id_top].Y,f[k+2*nxb].mmap[id_top_2].Y);
@@ -534,8 +546,11 @@ void lbrmt_2d::solid_stress(int i,int j,int k,int id,ref_map &rmap_center,object
         int q_upper_center=match_id(i,j+1,k+nxb,id);
         if(q_left==nobjs||q_lower_left==nobjs||q_upper_left==nobjs
             ||q_lower_center==nobjs||q_upper_center==nobjs) {
-            fprintf(stderr,"Can't match in solid_stress() left, t=%g, id=%d, i=%d, j=%d\n",time,id,i,j);
-            exit(1);
+#pragma omp critical(lbrmt_abort)
+            {
+                fprintf(stderr,"Can't match in solid_stress() left, t=%g, id=%d, i=%d, j=%d\n",time,id,i,j);
+                exit(1);
+            }
         }
         ref_map &rmap_left=f[k-1].mmap[q_left];
         ref_map &rmap_lower_left=f[k-1-nxb].mmap[q_lower_left];
@@ -561,8 +576,11 @@ void lbrmt_2d::solid_stress(int i,int j,int k,int id,ref_map &rmap_center,object
         int q_lower_right=match_id(i+1,j-1,k+1-nxb,id);
         if(q_lower_center==nobjs||q_left==nobjs||q_right==nobjs
             ||q_lower_left==nobjs||q_lower_right==nobjs) {
-            fprintf(stderr,"Can't match in solid_stress() right, t=%g, id=%d, i=%d, j=%d\n",time,id,i,j);
-            exit(1);
+#pragma omp critical(lbrmt_abort)
+            {
+                fprintf(stderr,"Can't match in solid_stress() right, t=%g, id=%d, i=%d, j=%d\n",time,id,i,j);
+                exit(1);
+            }
         }
         ref_map &rmap_lower_center=f[k-nxb].mmap[q_lower_center];
         ref_map &rmap_left=f[k-1].mmap[q_left];
@@ -639,8 +657,11 @@ void lbrmt_2d::collision_stress(int i,int j,int k,int id,int q,ref_map &rmap_cen
         int q_upper_center=match_id(i,j+1,k+nxb,id);
         if(q_left==nobjs||q_lower_left==nobjs||q_upper_left==nobjs
             ||q_lower_center==nobjs||q_upper_center==nobjs) {
-            fprintf(stderr,"Can't match in collision_stress() left, t=%g, id=%d, i=%d, j=%d\n",time,id,i,j);
-            exit(1);
+#pragma omp critical(lbrmt_abort)
+            {
+                fprintf(stderr,"Can't match in collision_stress() left, t=%g, id=%d, i=%d, j=%d\n",time,id,i,j);
+                exit(1);
+            }
         }
         ref_map &rmap_left=f[k-1].mmap[q_left];
         ref_map &rmap_lower_left=f[k-1-nxb].mmap[q_lower_left];
@@ -661,8 +682,11 @@ void lbrmt_2d::collision_stress(int i,int j,int k,int id,int q,ref_map &rmap_cen
         int q_lower_right=match_id(i+1,j-1,k+1-nxb,id);
         if(q_lower_center==nobjs||q_left==nobjs||q_right==nobjs
             ||q_lower_left==nobjs||q_lower_right==nobjs) {
-            fprintf(stderr,"Can't match in collision_stress() bottom, t=%g, id=%d, i=%d, j=%d\n",time,id,i,j);
-            exit(1);
+#pragma omp critical(lbrmt_abort)
+            {
+                fprintf(stderr,"Can't match in collision_stress() bottom, t=%g, id=%d, i=%d, j=%d\n",time,id,i,j);
+                exit(1);
+            }
         }
         ref_map &rmap_lower_center=f[k-nxb].mmap[q_lower_center];
         ref_map &rmap_left=f[k-1].mmap[q_left];
@@ -692,8 +716,11 @@ void lbrmt_2d::collision_stress(int i,int j,int k,int id,int q,ref_map &rmap_cen
                 int q_upper_center2=match_id(i,j+1,k+nxb,id2);
                 if(q_left2==nobjs||q_lower_left2==nobjs||q_upper_left2==nobjs
                     ||q_lower_center2==nobjs||q_upper_center2==nobjs) {
-                    fprintf(stderr,"Can't match in collision_stress() other left, t=%g, id=%d, i=%d, j=%d\n",time,id2,i,j);
-                    exit(1);
+#pragma omp critical(lbrmt_abort)
+                    {
+                        fprintf(stderr,"Can't match in collision_stress() other left, t=%g, id=%d, i=%d, j=%d\n",time,id2,i,j);
+                        exit(1);
+                    }
                 }
                 ref_map &rmap_left2=f[k-1].mmap[q_left2];
                 ref_map &rmap_lower_left2=f[k-1-nxb].mmap[q_lower_left2];
@@ -714,8 +741,11 @@ void lbrmt_2d::collision_stress(int i,int j,int k,int id,int q,ref_map &rmap_cen
                 int q_lower_right2=match_id(i+1,j-1,k+1-nxb,id2);
                 if(q_lower_center2==nobjs||q_left2==nobjs||q_right2==nobjs
                     ||q_lower_left2==nobjs||q_lower_right2==nobjs) {
-                    fprintf(stderr,"Can't match in collision_stress() other bottom, t=%g, id=%d, i=%d, j=%d\n",time,id2,i,j);
-                    exit(1);
+#pragma omp critical(lbrmt_abort)
+                    {
+                        fprintf(stderr,"Can't match in collision_stress() other bottom, t=%g, id=%d, i=%d, j=%d\n",time,id2,i,j);
+                        exit(1);
+                    }
                 }
                 ref_map &rmap_lower_center2=f[k-nxb].mmap[q_lower_center2];
                 ref_map &rmap_left2=f[k-1].mmap[q_left2];
@@ -1432,8 +1462,11 @@ inline void lbrmt_2d::set_layer(int i,int j,int k,int id) {
     // If nsolid<1, expand the window size
     int mkid=match_base_id(k,id);
     if(mkid==nobjs) {
-        fprintf(stderr,"Can't match in set_layer(), t=%g, id=%d, i=%d, j=%d\n",time,id,i,j);
-        exit(1);
+#pragma omp critical(lbrmt_abort)
+        {
+            fprintf(stderr,"Can't match in set_layer(), t=%g, id=%d, i=%d, j=%d\n",time,id,i,j);
+            exit(1);
+        }
     }
     int ll=fbase[k].mmap[mkid].cc;
     scan_solids(id,i,j,k,ll,x,y,w,nsolid,sx,sy,sxx,syy,sxy,sX,sY,sxX,syX,sxY,syY,xavg,yavg,Xavg,Yavg,ATA11,ATA12,ATA21,ATA22,detATA);
