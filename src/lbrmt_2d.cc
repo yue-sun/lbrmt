@@ -1235,13 +1235,14 @@ void lbrmt_2d::ldc_lbm() {
         f[k].f6=f[k+nxb-1].f8;
         f[k].f7=f[k-nxb-1].f5;
     }
-    // North solid
+    // North solid (volatile: no fused multiply-add)
+    volatile double wall_term=1./6*rho_f*ux_wall;
     for(int i=-1;i<nx+1;i++) {
         int k=nxb*ny+i;
         // Moving wall bounce-back, p.p 180 Kruger's book
         f[k].f4=f[k-nxb].f2;
-        f[k].f7=f[k-nxb-1].f5-1./6*rho_f*ux_wall;
-        f[k].f8=f[k-nxb+1].f6+1./6*rho_f*ux_wall;
+        f[k].f7=f[k-nxb-1].f5-wall_term;
+        f[k].f8=f[k-nxb+1].f6+wall_term;
     }
     // South solid
     for(int i=-1;i<nx+1;i++) {
