@@ -809,10 +809,7 @@ void lbrmt_2d::collide() {
     for(int j=0;j<nyb;j++) {
         for(int i=0;i<nxb;i++) {
             int k=j*nxb+i;
-            lattice &node=fbase[k];
-            node.equilibrium(target_density(k));
-            node.force(tau);
-            node.collide(invtau);
+            fbase[k].collide(target_density(k),invtau);
         }
     }
 }
