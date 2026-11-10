@@ -1,6 +1,7 @@
 // #include <algorithm>
 #include <climits>
 #include <cstring>
+#include <string>
 #include <time.h>
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -55,6 +56,7 @@ lbrmt_2d::lbrmt_2d(double rho_f_,double Re_,double tau_,double epsilon_,
     rho_f(rho_f_), Re(Re_), tau(tau_), nu((tau-0.5)/3.), epsilon(epsilon_),
     nx(nx_), nxb(nx+4), ny(ny_), nyb(ny+4), ax(ax_), bx(bx_), ay(ay_), by(by_),
     bctype(bctype_), ux0(ux0_), uy0(uy0_), nobjs(nobjs_), time(0.),
+    checkpoint_interval(0), checkpoint_keep(2), resume_frame(-1), resume_step(0),
     fbase(new lattice[nxb*nyb]), f(fbase+2*nxb+2), obs(new bool[nxb*nyb]()), of_list(new obj_field*[nobjs]),
     thread_list(NULL), thread_offset(NULL), thread_list_count(0),
     extrap_count(INT_MAX), fold_fluid_count(0) {
@@ -984,13 +986,19 @@ void lbrmt_2d::step(int bctype,double fx_fluid,double fy_fluid,double *phase_tim
  * \param[in] fx_fluid the x component of external force density on the fluid nodes.
  * \param[in] fy_fluid the y component of external force density on the fluid nodes. */
 void lbrmt_2d::solve(int niters,int nout,int bctype,double fx_fluid,double fy_fluid) {
-    int fr=0;
-    output(fr++);
-    for(int t=1;t<niters+1;t++) {
+    int fr=resume_frame+1;
+    if(resume_frame<0) output(fr++);
+    for(int t=resume_step+1;t<niters+1;t++) {
         step(bctype,fx_fluid,fy_fluid);
         // diag_total_rho();
-        if(fr<=nout&&t==frame_step(fr,niters,nout)) output(fr++);
+        bool frame=fr<=nout&&t==frame_step(fr,niters,nout);
+        if(frame) output(fr);
         time+=1.0;
+        // After time+=1, so that the checkpoint's time is its step
+        if(frame) {
+            if(checkpoint_interval>0&&(fr%checkpoint_interval==0||fr==nout)) write_checkpoint(fr);
+            fr++;
+        }
     }
 }
 
@@ -1005,17 +1013,22 @@ void lbrmt_2d::solve_time(int niters,int nout,int bctype,double fx_fluid,double 
     for(int p=0;p<n_step_phases;p++) phase_time[p]=0.;
     double wall_begin=omp_get_wtime();
 
-    int fr=0;
-    output(fr++);
+    int fr=resume_frame+1;
+    if(resume_frame<0) output(fr++);
     double time_output=omp_get_wtime()-wall_begin;
-    for(int t=1;t<niters+1;t++) {
+    for(int t=resume_step+1;t<niters+1;t++) {
         step(bctype,fx_fluid,fy_fluid,phase_time);
-        if(fr<=nout&&t==frame_step(fr,niters,nout)) {
+        bool frame=fr<=nout&&t==frame_step(fr,niters,nout);
+        if(frame) {
             double t_output=omp_get_wtime();
-            output(fr++);
+            output(fr);
             time_output+=omp_get_wtime()-t_output;
         }
         time+=1.0;
+        if(frame) {
+            if(checkpoint_interval>0&&(fr%checkpoint_interval==0||fr==nout)) write_checkpoint(fr);
+            fr++;
+        }
     }
     double time_wall=omp_get_wtime()-wall_begin;
 
@@ -1906,4 +1919,203 @@ void lbrmt_2d::diag_total_rho() {
         }
     }
     if(int(time)%100==0) printf("time = %g, total density = %.16f, average density = %.16f\n",time,total_rho,total_rho/nx/ny);
+}
+/************************************ Checkpoints ************************************/
+
+/** The node fields a checkpoint holds, in its order. */
+static double lattice::* const checkpoint_fields[24]={
+    &lattice::rho,&lattice::ux,&lattice::uy,
+    &lattice::f0,&lattice::f1,&lattice::f2,&lattice::f3,&lattice::f4,&lattice::f5,&lattice::f6,&lattice::f7,&lattice::f8,
+    &lattice::feq0,&lattice::feq1,&lattice::feq2,&lattice::feq3,&lattice::feq4,&lattice::feq5,&lattice::feq6,&lattice::feq7,&lattice::feq8,
+    &lattice::Fx,&lattice::Fy,&lattice::total_lambda};
+/** The names of the node fields in a checkpoint. */
+static const char *checkpoint_field_names[24]={"rho","ux","uy","f0","f1","f2","f3","f4","f5","f6","f7","f8",
+    "feq0","feq1","feq2","feq3","feq4","feq5","feq6","feq7","feq8","Fx","Fy","tlambda"};
+/** The number of node fields in a checkpoint. */
+static const int checkpoint_field_count=24;
+/** The number of arrays in a checkpoint: the node fields, the list lengths and the nine entry arrays. */
+static const int checkpoint_array_count=checkpoint_field_count+10;
+/** The magic of a checkpoint file. */
+static const char checkpoint_magic[8]={'L','B','R','M','T','C','K','P'};
+
+/** The start of a vector's storage, or NULL when it is empty.
+ * \param[in] v the vector.
+ * \return the pointer. */
+template<class T>
+static const void* vector_start(const std::vector<T> &v) {
+    return v.empty()?NULL:static_cast<const void*>(&v[0]);
+}
+
+/** Find an array of a container file by name; the run stops if it is missing.
+ * \param[in] arrays the arrays.
+ * \param[in] name the name.
+ * \return the array. */
+static const frame_array& find_array(const std::vector<frame_array> &arrays,const char *name) {
+    for(size_t q=0;q<arrays.size();q++) if(strncmp(arrays[q].name,name,8)==0) return arrays[q];
+    fprintf(stderr,"Error: the checkpoint has no array %s\n",name);
+    exit(1);
+}
+
+/** Assemble the file name of a frame's checkpoint in outbuf.
+ * \param[in] fr the frame number.
+ * \param[in] temporary whether to add the .tmp suffix of a file being written. */
+void lbrmt_2d::checkpoint_name(int fr,bool temporary) {
+    sprintf(outbuf,"%s/ck_%04d.bin%s",outdir,fr,temporary?".tmp":"");
+}
+
+/** Write the checkpoint of a frame and drop the oldest ones beyond checkpoint_keep.
+ * \param[in] fr the frame number. */
+void lbrmt_2d::write_checkpoint(int fr) {
+    checkpoint_name(fr,true);
+    std::string temporary(outbuf);
+    write_checkpoint_file(temporary.c_str(),fr);
+    checkpoint_name(fr,false);
+    if(rename(temporary.c_str(),outbuf)!=0) {
+        fprintf(stderr,"Error renaming the checkpoint \"%s\"\n",temporary.c_str());
+        exit(1);
+    }
+    checkpoint_frames.push_back(fr);
+    while(checkpoint_keep>0&&(int)checkpoint_frames.size()>checkpoint_keep) {
+        checkpoint_name(checkpoint_frames.front(),false);
+        remove(outbuf);
+        checkpoint_frames.erase(checkpoint_frames.begin());
+    }
+}
+
+/** Write the state to a checkpoint file.
+ * \param[in] filename the file to write.
+ * \param[in] fr the frame number. */
+void lbrmt_2d::write_checkpoint_file(const char *filename,int fr) {
+    const int nfield=checkpoint_field_count;
+    long n=(long)nxb*nyb;
+    // The lists' lengths and their entries
+    std::vector<int> nmmap(n),ecc,eid;
+    std::vector<double> ex,ey,ecx,ecy,ephi,edet,elam;
+    long nentries=0;
+    for(long k=0;k<n;k++) {
+        nmmap[k]=fbase[k].counter_mmap;
+        nentries+=nmmap[k];
+    }
+    ex.reserve(nentries);ey.reserve(nentries);ecx.reserve(nentries);ecy.reserve(nentries);
+    ephi.reserve(nentries);edet.reserve(nentries);elam.reserve(nentries);ecc.reserve(nentries);eid.reserve(nentries);
+    for(long k=0;k<n;k++) {
+        for(int q=0;q<fbase[k].counter_mmap;q++) {
+            const ref_map &r=fbase[k].mmap[q];
+            ex.push_back(r.X);ey.push_back(r.Y);ecx.push_back(r.cX);ecy.push_back(r.cY);
+            ephi.push_back(r.phi);edet.push_back(r.detF);elam.push_back(r.lambda);
+            ecc.push_back(r.cc);eid.push_back(r.id);
+        }
+    }
+    // Pack the arrays in parallel, each node field gathered into the thread's own buffer
+    const int narrays=checkpoint_array_count;
+    std::vector<frame_array> arrays(narrays);
+#pragma omp parallel for schedule(dynamic)
+    for(int a=0;a<narrays;a++) {
+        if(a<nfield) {
+            std::vector<double> v(n);
+            for(long k=0;k<n;k++) v[k]=fbase[k].*checkpoint_fields[a];
+            pack_frame_array(arrays[a],checkpoint_field_names[a],"<f8",&v[0],n,8);
+        } else switch(a-nfield) {
+            case 0: pack_frame_array(arrays[a],"nmmap","<i4",&nmmap[0],n,4);break;
+            case 1: pack_frame_array(arrays[a],"X","<f8",vector_start(ex),nentries,8);break;
+            case 2: pack_frame_array(arrays[a],"Y","<f8",vector_start(ey),nentries,8);break;
+            case 3: pack_frame_array(arrays[a],"cX","<f8",vector_start(ecx),nentries,8);break;
+            case 4: pack_frame_array(arrays[a],"cY","<f8",vector_start(ecy),nentries,8);break;
+            case 5: pack_frame_array(arrays[a],"phi","<f8",vector_start(ephi),nentries,8);break;
+            case 6: pack_frame_array(arrays[a],"detF","<f8",vector_start(edet),nentries,8);break;
+            case 7: pack_frame_array(arrays[a],"lambda","<f8",vector_start(elam),nentries,8);break;
+            case 8: pack_frame_array(arrays[a],"cc","<i4",vector_start(ecc),nentries,4);break;
+            case 9: pack_frame_array(arrays[a],"id","<i4",vector_start(eid),nentries,4);break;
+        }
+    }
+    int header[7]={1,1,fr,nxb,nyb,nobjs,(int)nentries};
+    write_array_file(filename,checkpoint_magic,header,time,arrays);
+}
+
+/** Read the state from a checkpoint file and return its frame number.
+ * \param[in] filename the file to read.
+ * \return the frame number of the checkpoint. */
+int lbrmt_2d::read_checkpoint_file(const char *filename) {
+    const int nfield=checkpoint_field_count;
+    int header[8];
+    std::vector<frame_array> arrays;
+    read_array_file(filename,checkpoint_magic,header,time,arrays);
+    if(header[0]!=1||header[1]!=1||header[3]!=nxb||header[4]!=nyb||header[5]!=nobjs) {
+        fprintf(stderr,"Error: the checkpoint \"%s\" (version %d, %dx%d nodes, %d objects) does not match "
+            "this run (%dx%d nodes, %d objects)\n",filename,header[0],header[3],header[4],header[5],nxb,nyb,nobjs);
+        exit(1);
+    }
+    if((int)arrays.size()!=checkpoint_array_count) {
+        fprintf(stderr,"Error: the checkpoint \"%s\" holds %d arrays, not the %d of this solver's state\n",
+            filename,(int)arrays.size(),checkpoint_array_count);
+        exit(1);
+    }
+    int fr=header[2];
+    long n=(long)nxb*nyb,nentries=header[6];
+    // Node fields
+    std::vector<double> v(n);
+    for(int a=0;a<nfield;a++) {
+        unpack_frame_array(find_array(arrays,checkpoint_field_names[a]),&v[0],n,8);
+        for(long k=0;k<n;k++) fbase[k].*checkpoint_fields[a]=v[k];
+    }
+    // The lists, rebuilt in the order they were written
+    std::vector<int> nmmap(n),ecc(nentries),eid(nentries);
+    std::vector<double> ex(nentries),ey(nentries),ecx(nentries),ecy(nentries),ephi(nentries),edet(nentries),elam(nentries);
+    unpack_frame_array(find_array(arrays,"nmmap"),&nmmap[0],n,4);
+    if(nentries>0) {
+        unpack_frame_array(find_array(arrays,"X"),&ex[0],nentries,8);
+        unpack_frame_array(find_array(arrays,"Y"),&ey[0],nentries,8);
+        unpack_frame_array(find_array(arrays,"cX"),&ecx[0],nentries,8);
+        unpack_frame_array(find_array(arrays,"cY"),&ecy[0],nentries,8);
+        unpack_frame_array(find_array(arrays,"phi"),&ephi[0],nentries,8);
+        unpack_frame_array(find_array(arrays,"detF"),&edet[0],nentries,8);
+        unpack_frame_array(find_array(arrays,"lambda"),&elam[0],nentries,8);
+        unpack_frame_array(find_array(arrays,"cc"),&ecc[0],nentries,4);
+        unpack_frame_array(find_array(arrays,"id"),&eid[0],nentries,4);
+    }
+    long e=0;
+    for(long k=0;k<n;k++) {
+        lattice &node=fbase[k];
+        node.counter_mmap=0;
+        for(int q=0;q<nmmap[k];q++,e++) {
+            if(e>=nentries) {
+                fprintf(stderr,"Error: the checkpoint \"%s\" lists more entries than it holds\n",filename);
+                exit(1);
+            }
+            ref_map r(ex[e],ey[e],ephi[e],eid[e]);
+            r.cX=ecx[e];r.cY=ecy[e];r.cc=ecc[e];r.detF=edet[e];r.lambda=elam[e];
+            push_ref_map(k,r);
+        }
+    }
+    // Resume at the step after the checkpoint
+    resume_frame=fr;
+    resume_step=int(time+0.5);
+    extrap_count=INT_MAX;
+    fold_fluid_count=0;
+    checkpoint_frames.clear();
+    checkpoint_frames.push_back(fr);
+    return fr;
+}
+
+/** Read the checkpoint of a frame from <outdir>/ck_NNNN.bin.
+ * \param[in] fr the frame number. */
+void lbrmt_2d::read_checkpoint(int fr) {
+    checkpoint_name(fr,false);
+    std::string filename(outbuf);
+    read_checkpoint_file(filename.c_str());
+}
+
+/** Find the newest checkpoint in the output directory.
+ * \param[in] nout the number of output intervals, the largest frame number possible.
+ * \return the frame number of the newest ck_NNNN.bin, or -1 if there is none. */
+int lbrmt_2d::latest_checkpoint(int nout) {
+    for(int fr=nout;fr>=0;fr--) {
+        checkpoint_name(fr,false);
+        FILE *fp=fopen(outbuf,"rb");
+        if(fp!=NULL) {
+            fclose(fp);
+            return fr;
+        }
+    }
+    return -1;
 }

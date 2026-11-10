@@ -56,6 +56,35 @@ void pack_frame_array(frame_array &a,const char *name,const char *dtype,const vo
     a.data.resize(len);
 }
 
+/** Write a file of the container format: the magic, the header, the time and the arrays.
+ * \param[in] filename the file to write.
+ * \param[in] magic the 8 characters that identify the file type.
+ * \param[in] header the first seven header values.
+ * \param[in] time the solver's time.
+ * \param[in] arrays the arrays, from pack_frame_array(). */
+void write_array_file(const char *filename,const char *magic,const int *header,double time,
+    const std::vector<frame_array> &arrays) {
+    FILE *fp=safe_fopen(filename,"wb");
+    int head[8];
+    for(int q=0;q<7;q++) head[q]=header[q];
+    head[7]=(int)arrays.size();
+    fwrite(magic,1,8,fp);
+    fwrite(head,sizeof(int),8,fp);
+    fwrite(&time,sizeof(double),1,fp);
+    for(size_t q=0;q<arrays.size();q++) {
+        const frame_array &a=arrays[q];
+        long sizes[2]={a.count,(long)a.data.size()};
+        fwrite(a.name,1,8,fp);
+        fwrite(a.dtype,1,8,fp);
+        fwrite(sizes,sizeof(long),2,fp);
+        if(!a.data.empty()) fwrite(&a.data[0],1,a.data.size(),fp);
+    }
+    if(ferror(fp)||fclose(fp)!=0) {
+        fprintf(stderr,"Error writing \"%s\"\n",filename);
+        exit(1);
+    }
+}
+
 /** Write a frame file: the header, then the arrays in order.
  * \param[in] filename the file to write.
  * \param[in] fr the frame number.
@@ -66,22 +95,67 @@ void pack_frame_array(frame_array &a,const char *name,const char *dtype,const vo
  * \param[in] arrays the arrays, from pack_frame_array(). */
 void write_frame(const char *filename,int fr,int nx,int ny,int nobjs,int nentries,double time,
     const std::vector<frame_array> &arrays) {
-    FILE *fp=safe_fopen(filename,"wb");
     const char magic[8]={'L','B','R','M','T','F','R','M'};
-    int header[8]={1,1,fr,nx,ny,nobjs,nentries,(int)arrays.size()};
-    fwrite(magic,1,8,fp);
-    fwrite(header,sizeof(int),8,fp);
-    fwrite(&time,sizeof(double),1,fp);
-    for(size_t q=0;q<arrays.size();q++) {
-        const frame_array &a=arrays[q];
-        long sizes[2]={a.count,(long)a.data.size()};
-        fwrite(a.name,1,8,fp);
-        fwrite(a.dtype,1,8,fp);
-        fwrite(sizes,sizeof(long),2,fp);
-        fwrite(&a.data[0],1,a.data.size(),fp);
-    }
-    if(ferror(fp)||fclose(fp)!=0) {
-        fprintf(stderr,"Error writing the output frame \"%s\"\n",filename);
+    int header[7]={1,1,fr,nx,ny,nobjs,nentries};
+    write_array_file(filename,magic,header,time,arrays);
+}
+
+/** Read a file of the container format written by write_array_file().
+ * \param[in] filename the file to read.
+ * \param[in] magic the 8 characters the file must start with.
+ * \param[out] header the eight header values.
+ * \param[out] time the solver's time.
+ * \param[out] arrays the arrays, still compressed. */
+void read_array_file(const char *filename,const char *magic,int *header,double &time,
+    std::vector<frame_array> &arrays) {
+    FILE *fp=safe_fopen(filename,"rb");
+    char m[8];
+    safe_fread(m,1,8,fp,"file magic");
+    if(memcmp(m,magic,8)!=0) {
+        fprintf(stderr,"Error: \"%s\" is not a %.8s file\n",filename,magic);
         exit(1);
+    }
+    safe_fread(header,sizeof(int),8,fp,"file header");
+    safe_fread(&time,sizeof(double),1,fp,"time");
+    if(header[7]<0) {
+        fprintf(stderr,"Error: \"%s\" holds %d arrays\n",filename,header[7]);
+        exit(1);
+    }
+    arrays.resize(header[7]);
+    for(size_t q=0;q<arrays.size();q++) {
+        frame_array &a=arrays[q];
+        long sizes[2];
+        safe_fread(a.name,1,8,fp,"array name");
+        safe_fread(a.dtype,1,8,fp,"array type");
+        safe_fread(sizes,sizeof(long),2,fp,"array sizes");
+        a.count=sizes[0];
+        a.data.resize(sizes[1]);
+        if(sizes[1]>0) safe_fread(&a.data[0],1,sizes[1],fp,"array data");
+    }
+    fclose(fp);
+}
+
+/** Decompress an array and undo the byte shuffle of pack_frame_array().
+ * \param[in] a the array.
+ * \param[out] values the decoded values.
+ * \param[in] count the number of values expected.
+ * \param[in] item_size the size of one value in bytes. */
+void unpack_frame_array(const frame_array &a,void *values,long count,int item_size) {
+    if(a.count!=count) {
+        fprintf(stderr,"Error: the array %.8s holds %ld values, %ld expected\n",a.name,a.count,count);
+        exit(1);
+    }
+    if(count==0) return;
+    size_t n=(size_t)count*item_size;
+    std::vector<unsigned char> shuffled(n);
+    uLongf len=n;
+    int status=uncompress(&shuffled[0],&len,&a.data[0],a.data.size());
+    if(status!=Z_OK||len!=n) {
+        fprintf(stderr,"Error: zlib could not decompress the array %.8s (status %d)\n",a.name,status);
+        exit(1);
+    }
+    unsigned char *out=static_cast<unsigned char*>(values);
+    for(long e=0;e<count;e++) {
+        for(int b=0;b<item_size;b++) out[(size_t)e*item_size+b]=shuffled[(size_t)b*count+e];
     }
 }

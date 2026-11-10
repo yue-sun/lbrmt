@@ -1,4 +1,4 @@
-/** Binary output frames, compressed with zlib; utils/lbrmt_frame.py reads them. */
+/** Binary output frames and checkpoints, compressed with zlib; utils/lbrmt_frame.py reads them. */
 
 #ifndef FRAME_IO_HH
 #define FRAME_IO_HH
@@ -23,5 +23,16 @@ void pack_frame_array(frame_array &a,const char *name,const char *dtype,const vo
 /** Write a frame file: the header, then the arrays in order. */
 void write_frame(const char *filename,int fr,int nx,int ny,int nobjs,int nentries,double time,
     const std::vector<frame_array> &arrays);
+
+/** Write a file of the container format with the given magic and header. */
+void write_array_file(const char *filename,const char *magic,const int *header,double time,
+    const std::vector<frame_array> &arrays);
+
+/** Read a file of the container format: its header, time and arrays, still compressed. */
+void read_array_file(const char *filename,const char *magic,int *header,double &time,
+    std::vector<frame_array> &arrays);
+
+/** Decompress an array and undo the byte shuffle into values. */
+void unpack_frame_array(const frame_array &a,void *values,long count,int item_size);
 
 #endif

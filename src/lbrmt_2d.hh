@@ -10,6 +10,8 @@
 
 /** Defined because step() times its own phases, so the regression hook can call step() itself. */
 #define LBRMT_STEP_TIMED
+/** Defined because the regression hook tests the checkpoint. */
+#define LBRMT_CHECKPOINT
 
 class lbrmt_2d {
     public:
@@ -44,6 +46,12 @@ class lbrmt_2d {
         int nobjs;
         /** Simulation time. */
         double time;
+        /** Frames between checkpoints (0: none); one is also written at the last frame. */
+        int checkpoint_interval;
+        /** Number of checkpoints kept (0: all). */
+        int checkpoint_keep;
+        /** Frame and step of the checkpoint the run resumed from (-1 and 0: a fresh start). */
+        int resume_frame,resume_step;
 
         /********************************* Simulation arrays *********************************/
         /** A pointer to all nodes including the buffer nodes. */
@@ -132,6 +140,16 @@ class lbrmt_2d {
         void set_dir(char *outdir_);
         /** Write an output frame. */
         void output(int fr);
+        /** Write the checkpoint of a frame and drop the oldest ones beyond checkpoint_keep. */
+        void write_checkpoint(int fr);
+        /** Write the state to a checkpoint file. */
+        void write_checkpoint_file(const char *filename,int fr);
+        /** Read the checkpoint of a frame. */
+        void read_checkpoint(int fr);
+        /** Read the state from a checkpoint file and return its frame number. */
+        int read_checkpoint_file(const char *filename);
+        /** The frame of the newest checkpoint in the output directory, or -1. */
+        int latest_checkpoint(int nout);
 
         /******************************** Diagnostic routine *********************************/
         /** Count total number of ref_map objects. */
@@ -159,6 +177,10 @@ class lbrmt_2d {
         int extrap_count;
         /** Number of fluid entries whose map folded (det<=0) in remap() since the last frame. */
         int fold_fluid_count;
+        /** Frames of this run's checkpoints that still exist. */
+        std::vector<int> checkpoint_frames;
+        /** Assemble a checkpoint's file name in outbuf. */
+        void checkpoint_name(int fr,bool temporary);
         /** Copy constructor, not defined: a copy would free the owned arrays twice. */
         lbrmt_2d(const lbrmt_2d &other);
         /** Copy assignment, not defined, like the copy constructor. */

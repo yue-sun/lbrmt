@@ -7,14 +7,17 @@
 
 #include "convert_cfg.hh"
 #include "convert_unit.hh"
+#include "driver_flags.hh"
 #include "lbrmt_2d.hh"
 #include "omp.h"
 
 int main(int argc,char **argv) {
-    // Check for the correct number of command-line arguments
-    if(argc!=2&&(argc!=3||strcmp(argv[1],"-m")!=0)) {
-        fputs("Syntax: ./sim_lbrmt_2d_solid [-m] <input_file>\n\n"
+    // Read the optional flags and check the number of command-line arguments
+    bool pass_mach,resume;
+    if(!parse_driver_flags(argc,argv,pass_mach,resume)) {
+        fputs("Syntax: ./sim_lbrmt_2d_solid [-m] [-r] <input_file>\n\n"
               "-m pass Mach number limit\n"
+              "-r resume from the newest checkpoint of the output directory\n"
               "The input file should have a '.cfg' suffix\n",stderr);
         return 1;
     }
@@ -37,8 +40,10 @@ int main(int argc,char **argv) {
     double fx_fluid_ph;      // Physical fluid force density in x direction
     double Cx;               // Length scale (benchmark dimensionless to physical)
     int nobjs;               // Number of solid objects
+    int ncheckpoint;         // Frames between checkpoints (0: none)
+    int ncheckpoint_keep;    // Number of checkpoints kept (0: all)
     convert_cfg(infile,outdir,niters,nout,nx,ny,epsilon,bctype,
-        rho_f,Re,tau,nu_ph,ux0,uy0,fx_fluid_ph,Cx,nobjs);
+        rho_f,Re,tau,nu_ph,ux0,uy0,fx_fluid_ph,Cx,nobjs,ncheckpoint,ncheckpoint_keep);
 
     // Set up LB simulation parameters
     double dx=Cx/ny;                // Physical grid spacing
@@ -51,7 +56,7 @@ int main(int argc,char **argv) {
     double umax_ph=Re*nu_ph/(L*dx); // Physical umax in fluid
     double umax=Re*nu/L;            // LB umax in fluid
     double Ma=umax/c;               // LB Mach number
-    if(Ma>0.3 && strcmp(argv[1],"-m")!=0) {
+    if(Ma>0.3&&!pass_mach) {
         printf("Error: Compressible Mach number %g is too large (Ma*>0.3).\n",Ma);
         return -1;
     }
@@ -203,6 +208,18 @@ int main(int argc,char **argv) {
     for(int k=0;k<nobjs;k++) fsi.add_object(objs[k],mc[k],k);
     // Initialize
     fsi.initialize(rho_f,ux0,uy0,bctype,fx_fluid,fy_fluid);
+    // Checkpoints every ncheckpoint frames, and with -r the resume from the newest one
+    fsi.checkpoint_interval=ncheckpoint;
+    fsi.checkpoint_keep=ncheckpoint_keep;
+    if(resume) {
+        int fr=fsi.latest_checkpoint(nout);
+        if(fr<0) {
+            fprintf(stderr,"No checkpoint ck_NNNN.bin in %s to resume from\n",outdir);
+            return 1;
+        }
+        fsi.read_checkpoint(fr);
+        printf("Resuming from checkpoint %d at step %d\n",fr,fsi.resume_step);
+    }
     // Start measuring time
     printf("Start simulation:\n");
     struct timespec wall_begin,wall_end;

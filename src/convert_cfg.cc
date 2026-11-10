@@ -25,12 +25,14 @@
  * \param[in,out] uy0 initial fluid velocity in y direction.
  * \param[in,out] fx_fluid_ph physical fluid force density in x direction (used by bctype 0 only).
  * \param[in,out] Cx length scale.
- * \param[in,out] nobjs number of solid objects. */
+ * \param[in,out] nobjs number of solid objects.
+ * \param[in,out] ncheckpoint frames between checkpoints (optional, 0: none).
+ * \param[in,out] ncheckpoint_keep number of checkpoints kept (optional, default 2; 0: all). */
 void convert_cfg(const char* infile,char* &outdir,
     int &niters,int &nout,int &nx,int &ny,double &epsilon,int &bctype,
     double &rho_f,double &Re,double &tau,double &nu_ph,
     double &ux0,double &uy0,double &fx_fluid_ph,
-    double &Cx,int &nobjs) {
+    double &Cx,int &nobjs,int &ncheckpoint,int &ncheckpoint_keep) {
     // Check that the input filename ends in '.cfg'
     int l=strlen(infile),ln=1;
     if(l<4) fatal_error("Filename is too short",1);
@@ -46,6 +48,7 @@ void convert_cfg(const char* infile,char* &outdir,
 
     // Mark every parameter as not set
     niters=nout=nx=ny=bctype=nobjs=-1;
+    ncheckpoint=0;ncheckpoint_keep=2;
     epsilon=rho_f=Re=tau=nu_ph=ux0=uy0=fx_fluid_ph=Cx=std::numeric_limits<double>::quiet_NaN();
 
     // Open the input file and read
@@ -87,6 +90,8 @@ void convert_cfg(const char* infile,char* &outdir,
         else if(se(bp,"fx_fluid_ph")) fx_fluid_ph=final_double(ln);
         else if(se(bp,"Cx")) Cx=final_double(ln);
         else if(se(bp,"nobjs")) nobjs=final_int(ln);
+        else if(se(bp,"ncheckpoint")) ncheckpoint=final_int(ln);
+        else if(se(bp,"ncheckpoint_keep")) ncheckpoint_keep=final_int(ln);
         ln++;
     }
     delete [] buf;
@@ -95,6 +100,8 @@ void convert_cfg(const char* infile,char* &outdir,
     // Check that all parameters have been specified
     check_invalid(niters,"niters");
     check_invalid(nout,"nout");
+    if(ncheckpoint<0) fatal_error("ncheckpoint must not be negative",1);
+    if(ncheckpoint_keep<0) fatal_error("ncheckpoint_keep must not be negative",1);
     if(nx==-1) fatal_error("Grid dimensions nx not set",1);
     if(ny==-1) fatal_error("Grid dimensions ny not set",1);
     check_invalid(epsilon,"epsilon");

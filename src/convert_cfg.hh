@@ -22,7 +22,7 @@ void convert_cfg(const char* infile,char* &outdir,
     int &niters,int &nout,int &nx,int &ny,double &epsilon,int &bctype,
     double &rho_f,double &Re,double &tau,double &nu_ph,
     double &ux0,double &uy0,double &fx_fluid_ph,
-    double &Cx,int &nobjs);
+    double &Cx,int &nobjs,int &ncheckpoint,int &ncheckpoint_keep);
 
 /** Load .cfg file and convert input texts into simulation parameters
  * for solid objects. */

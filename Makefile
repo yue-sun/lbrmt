@@ -108,11 +108,12 @@ FORCED_THREADS ?= 6
 CASES ?= ldc settle settlec mix rotate crowd4
 KEEP_ORDER ?=
 COMPARE_OPTS ?=
+RESTART ?=
 regress:
 	REGRESS_CXX='$(cxx)' REGRESS_CFLAGS='$(cflags)' REGRESS_LD='$(ld_cxx)' REGRESS_LDFLAGS='$(lflags)' \
 	REF='$(REF)' THREADS='$(THREADS)' \
 	FORCED_THREADS='$(FORCED_THREADS)' CASES='$(CASES)' REGRESS_KEEP_ORDER='$(KEEP_ORDER)' \
-	COMPARE_OPTS='$(COMPARE_OPTS)' ./tests/regress/regress.sh
+	COMPARE_OPTS='$(COMPARE_OPTS)' RESTART='$(RESTART)' ./tests/regress/regress.sh
 
 # A Makefile target to remove all the built files
 clean:

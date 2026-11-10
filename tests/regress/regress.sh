@@ -22,6 +22,7 @@
 #   CASES           cases from tests/regress/cfg [ldc settle settlec mix rotate crowd4]
 #   REGRESS_KEEP_ORDER  1 to dump ref_maps in list order instead of sorted by id
 #   COMPARE_OPTS    options for compare_dump, e.g. "--max-layer 5 --ignore-layer-detF" []
+#   RESTART         1 to also resume each case from a checkpoint at half its steps []
 #
 # Exit status 0 when every run is bitwise identical to the reference, 1 otherwise.
 set -uo pipefail
@@ -38,6 +39,7 @@ threads=${THREADS:-1 6}
 forced_threads=${FORCED_THREADS-6}
 cases=${CASES:-ldc settle settlec mix rotate crowd4}
 compare_opts=${COMPARE_OPTS:-}
+restart=${RESTART:-}
 
 die() { echo "regress: $*" >&2; exit 1; }
 
@@ -174,6 +176,38 @@ for c in $cases; do
         done
     done
 done
+
+# Restart check: a checkpoint at half the steps, resumed at the last thread count, against the full run
+if [ -n "$restart" ]; then
+    for nt in $threads; do last_threads=$nt; done
+    for c in $cases; do
+        case_info "$c"
+        n=${steps:-$(sed -n 's/^niters[[:space:]]*\([0-9]*\).*/\1/p' "$here/cfg/$c.cfg")}
+        half=$((n/2))
+        dir=$out/run/restart/$c
+        rm -rf "$dir" && mkdir -p "$dir" || die "cannot create $dir"
+        cp "$here/cfg/$c.cfg" "$dir/$c.cfg" || die "cannot copy the cfg of $c"
+        total=$((total+1))
+        if ! env OMP_NUM_THREADS="$ref_threads" REGRESS_STEPS=$half REGRESS_CKPT_WRITE="$dir/ck.bin:$half" \
+                "$out/build/work/$exe" -m "$dir/$c.cfg" > "$dir/write.log" 2>&1 \
+           || ! env OMP_NUM_THREADS="$last_threads" ${steps:+REGRESS_STEPS=$steps} REGRESS_CKPT_READ="$dir/ck.bin" \
+                REGRESS_DUMP="$dir/$c.bin" "$out/build/work/$exe" -m "$dir/$c.cfg" > "$dir/$c.log" 2>&1; then
+            printf '%-8s %-6s %3s threads  RUN-FAILED, see %s\n' "$c" restart "$last_threads" "$dir"
+            tail -3 "$dir/write.log" "$dir/$c.log"
+            failed=$((failed+1))
+            continue
+        fi
+        "$out/bin/compare_dump" $compare_opts "$out/run/work/$c.t$last_threads/$c.bin" "$dir/$c.bin" > "$dir/compare.txt"
+        status=$?
+        result=$(sed -n 's/^RESULT //p' "$dir/compare.txt")
+        printf '%-8s %-6s %3s threads  %-20s (checkpoint at step %s of %s, written at %s threads)\n' "$c" restart \
+            "$last_threads" "${result:-COMPARE-FAILED}" "$half" "$n" "$ref_threads"
+        if [ $status -ne 0 ]; then
+            sed -e '/^RESULT /d' -e 's/^/    /' "$dir/compare.txt"
+            failed=$((failed+1))
+        fi
+    done
+fi
 
 if [ $failed -ne 0 ]; then
     echo "regress: $failed of $total runs differ from $ref_desc or failed"

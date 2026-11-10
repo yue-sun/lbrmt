@@ -12,6 +12,8 @@
 //   REGRESS_DUMP        path of the binary dump to write (none if unset)
 //   REGRESS_KEEP_ORDER  if 1, write each node's ref_maps in list order instead of sorted by id,
 //                       so that the comparison also checks the order the lists were built in
+//   REGRESS_CKPT_WRITE  <path>:<step>, write a checkpoint at that step (trees with LBRMT_CHECKPOINT)
+//   REGRESS_CKPT_READ   <path>, resume from that checkpoint (trees with LBRMT_CHECKPOINT)
 //
 // Dump layout: int nxb, nyb, nobjs; double time; then for each of the nxb*nyb nodes in memory
 // order 16 doubles (rho, ux, uy, f0..f8, Fx, Fy, ss, total_lambda), an int count, and count
@@ -23,6 +25,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+#include <string>
 #include <algorithm>
 #include "omp.h"
 
@@ -64,6 +67,23 @@ inline void lbrmt_2d::regress_solve(int niters,int nout,int bctype,double fx_flu
     const char *order_env=getenv("REGRESS_KEEP_ORDER");
     bool keep_order=order_env!=NULL&&strcmp(order_env,"1")==0;
     (void) nout;
+    // Resume from a checkpoint, and write one at a step, in trees that have them
+    int t0=0;
+#ifdef LBRMT_CHECKPOINT
+    int ckpt_step=-1;
+    std::string ckpt_path;
+    const char *ckpt_read=getenv("REGRESS_CKPT_READ"),*ckpt_write=getenv("REGRESS_CKPT_WRITE");
+    if(ckpt_read!=NULL) {
+        read_checkpoint_file(ckpt_read);
+        t0=resume_step;
+    }
+    if(ckpt_write!=NULL) {
+        const char *colon=strrchr(ckpt_write,':');
+        if(colon==NULL) {fprintf(stderr,"REGRESS_CKPT_WRITE must be <path>:<step>\n");exit(1);}
+        ckpt_path.assign(ckpt_write,colon-ckpt_write);
+        ckpt_step=atoi(colon+1);
+    }
+#endif
 
 #ifdef LBRMT_STEP_TIMED
     // The tree's step() times its own phases, in the order of step_phase_name()
@@ -73,9 +93,12 @@ inline void lbrmt_2d::regress_solve(int niters,int nout,int bctype,double fx_flu
     double phase_time[n_step_phases];
     for(int p=0;p<nphases;p++) phase_time[p]=0.;
     double wall0=omp_get_wtime();
-    for(int t=1;t<niters+1;t++) {
+    for(int t=t0+1;t<niters+1;t++) {
         step(bctype,fx_fluid,fy_fluid,phase_time);
         time+=1.0;
+#ifdef LBRMT_CHECKPOINT
+        if(t==ckpt_step) write_checkpoint_file(ckpt_path.c_str(),0);
+#endif
     }
 #else
     // The phases of lbrmt_2d::solve, in its order
@@ -91,9 +114,9 @@ inline void lbrmt_2d::regress_solve(int niters,int nout,int bctype,double fx_flu
 #else
     const bool remap_at_end=false;
 #endif
-    double t0,t1,wall0=omp_get_wtime();
-    for(int t=1;t<niters+1;t++) {
-#define REGRESS_TIMED(idx,call) t0=omp_get_wtime();call;t1=omp_get_wtime();phase_time[idx]+=t1-t0;
+    double ta,tb,wall0=omp_get_wtime();
+    for(int t=t0+1;t<niters+1;t++) {
+#define REGRESS_TIMED(idx,call) ta=omp_get_wtime();call;tb=omp_get_wtime();phase_time[idx]+=tb-ta;
         if(!remap_at_end) {
             REGRESS_TIMED(0,remap())
             REGRESS_TIMED(1,extrap())
