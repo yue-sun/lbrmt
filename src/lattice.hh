@@ -60,8 +60,8 @@ class lattice {
             sba=sbb=sbc=sbd=0.;
             total_lambda=invdetF_left=invdetF_bottom=avg_invdetF=0.;
         }
-        /** Destroy function. */
-        virtual ~lattice() {}
+        /** Destroy function (not virtual, to keep a node small). */
+        ~lattice() {}
 
         /** Initialize hydro variables with force fields, p.p 249 Kruger's book.
          * \param[in] macro_rho the Heavisided macroscopic density.

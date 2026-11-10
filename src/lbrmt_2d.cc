@@ -8,6 +8,12 @@
 
 #include "flow_model.hh"
 #include "lbrmt_2d.hh"
+
+// The blur zone half-width and transition function constants shared by every ref_map
+double ref_map::epsilon=0.;
+double ref_map::tf1=0.;
+double ref_map::tf2=0.;
+double ref_map::tf3=0.;
 #include "omp.h"
 #include "convert_unit.hh"
 
@@ -52,6 +58,8 @@ lbrmt_2d::lbrmt_2d(double rho_f_,double Re_,double tau_,double epsilon_,
     fbase(new lattice[nxb*nyb]), f(fbase+2*nxb+2), obs(new bool[nxb*nyb]()), of_list(new obj_field*[nobjs]),
     thread_list(NULL), thread_offset(NULL), thread_list_count(0),
     extrap_count(INT_MAX), fold_fluid_count(0) {
+    // The blur zone of every ref_map, before the first one is created
+    ref_map::set_blur_zone(epsilon);
     // Set up output directory
     set_dir(outdir_,outdir_mmap_);
     // Set up rigid obstacles boolean array (value-initialized to no obstacles above)
@@ -124,7 +132,7 @@ void lbrmt_2d::init_remap() {
                 double phi=o->phi(XX,YY);
                 // Create ref_map if within the blur zone, storing the world space reference map
                 // Nearby objects can share a node, so the mmap list grows as needed
-                if(phi<(epsilon<2.?4.*epsilon:2.*epsilon)) push_ref_map(k,ref_map(x,y,phi,q,epsilon));
+                if(phi<(epsilon<2.?4.*epsilon:2.*epsilon)) push_ref_map(k,ref_map(x,y,phi,q));
             }
         }
     }
@@ -1340,7 +1348,7 @@ inline double lbrmt_2d::eno2(double v0,double v1,double v2,double v3) {
  * \param[in] ll the extrapolation layer ID.
  * \param[in] id the object ID. */
 inline void lbrmt_2d::build_layer(int k,int ll,int id) {
-    int d=push_ref_map(k,ref_map(10000.,10000.,100.,id,epsilon));
+    int d=push_ref_map(k,ref_map(10000.,10000.,100.,id));
     fbase[k].mmap[d].cc=ll;
 }
 
