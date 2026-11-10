@@ -1,8 +1,9 @@
 // Regression and timing hook, force-included (g++ -include) into an unmodified driver sim_*.cc.
 //
 // It renames lbrmt_2d::solve to regress_solve in this translation unit only, and defines
-// regress_solve as the same phase sequence as lbrmt_2d::solve (keep the two in step), timed per
-// phase with omp_get_wtime() and without frame output. At the end it writes a full-precision
+// regress_solve as solve()'s steps without frame output, timed per phase with omp_get_wtime(). A
+// tree that defines LBRMT_STEP_TIMED times its own phases in step(), so the hook calls step();
+// for older trees it repeats their phase sequence (keep it in step with them). At the end it writes a full-precision
 // binary dump of the state, so that two builds can be compared value by value with compare_dump.
 //
 // Environment:
@@ -64,18 +65,40 @@ inline void lbrmt_2d::regress_solve(int niters,int nout,int bctype,double fx_flu
     bool keep_order=order_env!=NULL&&strcmp(order_env,"1")==0;
     (void) nout;
 
+#ifdef LBRMT_STEP_TIMED
+    // The tree's step() times its own phases, in the order of step_phase_name()
+    const int nphases=n_step_phases;
+    const char *names[n_step_phases];
+    for(int p=0;p<nphases;p++) names[p]=step_phase_name(p);
+    double phase_time[n_step_phases];
+    for(int p=0;p<nphases;p++) phase_time[p]=0.;
+    double wall0=omp_get_wtime();
+    for(int t=1;t<niters+1;t++) {
+        step(bctype,fx_fluid,fy_fluid,phase_time);
+        time+=1.0;
+    }
+#else
     // The phases of lbrmt_2d::solve, in its order
     const int nphases=12;
     const char *names[nphases]={"remap","extrap","total_solid_fraction","compute_stress",
         "force_density","equilibrium","force","collide","bc","stream","hydro","obstacle"};
     double phase_time[nphases];
     for(int p=0;p<nphases;p++) phase_time[p]=0.;
+    // Trees that define LBRMT_REMAP_AT_STEP_END (fix 2 of the flux correction, before step()
+    // timed itself) update the reference map after stream(); older trees update it first
+#ifdef LBRMT_REMAP_AT_STEP_END
+    const bool remap_at_end=true;
+#else
+    const bool remap_at_end=false;
+#endif
     double t0,t1,wall0=omp_get_wtime();
     for(int t=1;t<niters+1;t++) {
 #define REGRESS_TIMED(idx,call) t0=omp_get_wtime();call;t1=omp_get_wtime();phase_time[idx]+=t1-t0;
-        REGRESS_TIMED(0,remap())
-        REGRESS_TIMED(1,extrap())
-        REGRESS_TIMED(2,total_solid_fraction())
+        if(!remap_at_end) {
+            REGRESS_TIMED(0,remap())
+            REGRESS_TIMED(1,extrap())
+            REGRESS_TIMED(2,total_solid_fraction())
+        }
         REGRESS_TIMED(3,compute_stress())
         REGRESS_TIMED(4,force_density(fx_fluid,fy_fluid,bctype))
         REGRESS_TIMED(5,equilibrium())
@@ -83,11 +106,17 @@ inline void lbrmt_2d::regress_solve(int niters,int nout,int bctype,double fx_flu
         REGRESS_TIMED(7,collide())
         REGRESS_TIMED(8,bc(bctype))
         REGRESS_TIMED(9,stream())
+        if(remap_at_end) {
+            REGRESS_TIMED(0,remap())
+            REGRESS_TIMED(1,extrap())
+            REGRESS_TIMED(2,total_solid_fraction())
+        }
         REGRESS_TIMED(10,hydro())
         REGRESS_TIMED(11,obstacle())
 #undef REGRESS_TIMED
         time+=1.0;
     }
+#endif
     double wall=omp_get_wtime()-wall0;
     printf("REGRESS steps %d threads %d wall %.6f ms/step %.4f\n",niters,omp_get_max_threads(),
            wall,niters>0?1e3*wall/niters:0.);

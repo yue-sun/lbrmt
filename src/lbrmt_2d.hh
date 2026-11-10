@@ -8,6 +8,9 @@
 #include "obj_field.hh"
 #include "object.hh"
 
+/** Defined because step() times its own phases, so the regression hook can call step() itself. */
+#define LBRMT_STEP_TIMED
+
 class lbrmt_2d {
     public:
         /******************************* Physical parameters *********************************/
@@ -71,7 +74,7 @@ class lbrmt_2d {
         void initialize(double rho_f,double macro_ux,double macro_uy,int bctype,double fx_fluid=0.,double fy_fluid=0.);
 
         /*********************************** Main routine ************************************/
-        /** Calculate updated hydro variables. */
+        /** Copy the streamed populations into f, compute the hydro variables, hold obstacles at rest. */
         void hydro();
         /** Calculate updated reference map field. */
         void remap();
@@ -89,22 +92,20 @@ class lbrmt_2d {
         /** Helper function to calculate collision stress based on contact forces between solid objects. */
         template<bool left>
         void collision_stress(int i,int j,int k,int id,int q,ref_map &rmap_center,object *o,double G);
-        /** Calculate the equilibrium populations. */
+        /** Calculate the equilibrium populations of the initial state. */
         void equilibrium();
-        /** Collide and calculate the populations for the next timestep. */
+        /** Relax every node in one pass: equilibrium, forcing term and collision. */
         void collide();
         /** Compute the external force density. */
         void force_density(double fx_fluid,double fy_fluid,int bctype);
-        /** Add forcing term. */
-        void force();
         /** Set the boundary conditions. */
         void bc(int bctype);
         /** Move populations along D2Q9 directions, with halfway bounce-back at obstacles. */
         void stream();
-        /** Hold rigid obstacle nodes at rest. */
-        void obstacle();
         /** Number of phases in one time step (see step()). */
-        static const int n_step_phases=12;
+        static const int n_step_phases=9;
+        /** The name of a phase of step(), in the order in which step() times them. */
+        static const char* step_phase_name(int p);
         /** Advance the solution by one time step, optionally timing each phase. */
         void step(int bctype,double fx_fluid,double fy_fluid,double *phase_time=NULL);
         /** Main solve routine, writing nout+1 frames, frame f at step f*niters/nout rounded down. */
@@ -204,6 +205,8 @@ class lbrmt_2d {
         /** Test whether either endpoint of a node's left or bottom edge is in an object's blur zone. */
         template<bool left>
         inline bool edge_in_blur(int i,int j,int k,const ref_map &rmap_center);
+        /** Calculate the target density difference of a node for the smooth flux correction (Eq. 12). */
+        inline double target_density(int k);
         /** Compute the body force density on one node. */
         inline void body_force(int i,int j,int k,double total_lambda,double fx_fluid,double fy_fluid,int bctype,
             double &fx_body,double &fy_body);

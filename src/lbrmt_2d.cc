@@ -205,14 +205,18 @@ void lbrmt_2d::init_pop() {
     }
 }
 
-/** Calculate updated hydro variables. */
+/** Copy the streamed populations into f, calculate the hydro variables and hold rigid obstacle
+ * nodes at rest, in one pass. */
 void lbrmt_2d::hydro() {
 #pragma omp parallel for
     for(int j=2;j<nyb-2;j++) {
         for(int i=2;i<nxb-2;i++) {
-            int k=j*nxb+i;
-            // Call local routine at each node
-            fbase[k].hydro();
+            lattice &node=fbase[j*nxb+i];
+            node.update_f();
+            node.hydro();
+            if(node.obs) {
+                node.ux=0.;node.uy=0.;
+            }
         }
     }
 }
@@ -786,50 +790,29 @@ void lbrmt_2d::collision_stress(int i,int j,int k,int id,int q,ref_map &rmap_cen
     }
 }
 
-/** Calculate the equilibrium populations. */
+/** Calculate the equilibrium populations of the initial state. */
 void lbrmt_2d::equilibrium() {
 #pragma omp parallel for
     for(int j=0;j<nyb;j++) {
         for(int i=0;i<nxb;i++) {
             int k=j*nxb+i;
-
-            // Compute target density difference
-            double drho=0.,sum_rho_s=0.,sum_detF=0.;
-            // Loop over each object in mmap for one node
-            for(int q=0;q<fbase[k].counter_mmap;q++) {
-                ref_map &rmap=fbase[k].mmap[q];
-                if(rmap.phi<epsilon) {
-                    double rho_s=of_list[rmap.id]->rho_s;
-                    sum_rho_s+=rmap.lambda*rho_s;    
-                    sum_detF+=rmap.detF;                
-                }
-            }
-            double lambda=fbase[k].total_lambda;
-            if(lambda>1.) {
-                sum_rho_s/=lambda;
-                sum_detF/=lambda;
-            }
-            if(lambda>0.) {
-                // Target density; where solids overlap (lambda>1) there is no fluid share
-                double rho_t=lambda>1.?sum_rho_s:sum_rho_s+(1.-lambda)*rho_f;
-                drho=rho_t-rho_f;
-            }
-            
-            // Call local routine at each node
-            fbase[k].equilibrium(drho);
+            fbase[k].equilibrium(target_density(k));
         }
     }
 }
 
-/** Collide and calculate the populations for the next timestep. */
+/** Relax every node in one pass: the equilibrium populations with the flux correction (Eq. 12),
+ * Guo's forcing term and the BGK collision. */
 void lbrmt_2d::collide() {
     double invtau=1./tau;
 #pragma omp parallel for
-    for(int j=-2;j<ny+2;j++) {
-        for(int i=-2;i<nx+2;i++) {
+    for(int j=0;j<nyb;j++) {
+        for(int i=0;i<nxb;i++) {
             int k=j*nxb+i;
-            // Call local routine at each node
-            f[k].collide(invtau);
+            lattice &node=fbase[k];
+            node.equilibrium(target_density(k));
+            node.force(tau);
+            node.collide(invtau);
         }
     }
 }
@@ -880,18 +863,6 @@ void lbrmt_2d::force_density(double fx_fluid,double fy_fluid,int bctype) {
             f[k].Fx=fx_body+divsx;
             f[k].Fy=fy_body+divsy;
             f[k].avg_invdetF=invdetF;
-        }
-    }
-}
-
-/** Add forcing term. */
-void lbrmt_2d::force() {
-#pragma omp parallel for
-    for(int j=0;j<nyb;j++) {
-        for(int i=0;i<nxb;i++) {
-            int k=j*nxb+i;
-            // Call local routine at each node
-            fbase[k].force(tau);
         }
     }
 }
@@ -947,21 +918,6 @@ void lbrmt_2d::stream() {
             }
         }
     }
-#pragma omp parallel for
-    for(int j=0;j<ny;j++) for(int i=0;i<nx;i++) f[j*nxb+i].update_f();
-}
-
-/** Hold rigid obstacle nodes at rest; the no-slip condition is the bounce-back in stream(). */
-void lbrmt_2d::obstacle() {
-#pragma omp parallel for
-    for(int j=0;j<ny;j++) {
-        for(int i=0;i<nx;i++) {
-            int k=j*nxb+i;
-            if(f[k].obs) {
-                f[k].ux=0.;f[k].uy=0.;
-            }
-        }
-    }
 }
 
 /** Initialization function called in the main routine.
@@ -986,31 +942,35 @@ const int lbrmt_2d::n_step_phases;
 
 /** Names of the phases of step(), in the order it runs them. */
 static const char *step_phase_names[lbrmt_2d::n_step_phases]={"remap","extrap",
-    "total_solid_fraction","compute_stress","force_density","equilibrium","force","collide","bc",
-    "stream","hydro","obstacle"};
+    "total_solid_fraction","compute_stress","force_density","collide","bc","stream","hydro"};
+
+/** The name of a phase of step(), in the order in which step() times them.
+ * \param[in] p the phase index, from 0 to n_step_phases-1.
+ * \return the name. */
+const char* lbrmt_2d::step_phase_name(int p) {
+    return step_phase_names[p];
+}
 
 /** Advance the solution by one time step of the 2D LBRMT (Algorithm 1).
- * tests/regress/regress_hook.hh repeats this sequence: keep the two in step.
  * \param[in] bctype the type of boundary conditions.
  * \param[in] fx_fluid the x component of external force density on the fluid nodes.
  * \param[in] fy_fluid the y component of external force density on the fluid nodes.
  * \param[in,out] phase_time per-phase wall-clock totals in seconds to add to, or NULL. */
 void lbrmt_2d::step(int bctype,double fx_fluid,double fy_fluid,double *phase_time) {
     double t_last=phase_time!=NULL?omp_get_wtime():0.;
-    // Compute external force density
+    // Update the reference map
     remap();                                phase_lap(phase_time,0,t_last);
     extrap();                               phase_lap(phase_time,1,t_last);
     total_solid_fraction();                 phase_lap(phase_time,2,t_last);
+    // Compute external force density
     compute_stress();                       phase_lap(phase_time,3,t_last);
     force_density(fx_fluid,fy_fluid,bctype);phase_lap(phase_time,4,t_last);
-    // Update hydro moments
-    equilibrium();                          phase_lap(phase_time,5,t_last);
-    force();                                phase_lap(phase_time,6,t_last);
-    collide();                              phase_lap(phase_time,7,t_last);
-    bc(bctype);                             phase_lap(phase_time,8,t_last);
-    stream();                               phase_lap(phase_time,9,t_last);
-    hydro();                                phase_lap(phase_time,10,t_last);
-    obstacle();                             phase_lap(phase_time,11,t_last);
+    // Equilibrium, forcing and collision, one pass
+    collide();                              phase_lap(phase_time,5,t_last);
+    bc(bctype);                             phase_lap(phase_time,6,t_last);
+    stream();                               phase_lap(phase_time,7,t_last);
+    // Streamed populations into f, hydro moments, obstacles at rest, one pass
+    hydro();                                phase_lap(phase_time,8,t_last);
 }
 
 /** Main solver to step forward in time using the 2D LBRMT.
@@ -1713,6 +1673,34 @@ inline bool lbrmt_2d::edge_in_blur(int i,int j,int k,const ref_map &rmap_center)
     int k_other=left?k-1:k-nxb;
     int q_other=left?match_id(i-1,j,k_other,rmap_center.id):match_id(i,j-1,k_other,rmap_center.id);
     return q_other!=nobjs&&f[k_other].mmap[q_other].phi<epsilon;
+}
+
+/** Calculate the target density difference drho of the smooth flux correction (Eq. 12) at a node.
+ * \param[in] k the index of the node in fbase.
+ * \return the target density difference. */
+inline double lbrmt_2d::target_density(int k) {
+    // Compute target density difference
+    double drho=0.,sum_rho_s=0.,sum_detF=0.;
+    // Loop over each object in mmap for one node
+    for(int q=0;q<fbase[k].counter_mmap;q++) {
+        ref_map &rmap=fbase[k].mmap[q];
+        if(rmap.phi<epsilon) {
+            double rho_s=of_list[rmap.id]->rho_s;
+            sum_rho_s+=rmap.lambda*rho_s;
+            sum_detF+=rmap.detF;
+        }
+    }
+    double lambda=fbase[k].total_lambda;
+    if(lambda>1.) {
+        sum_rho_s/=lambda;
+        sum_detF/=lambda;
+    }
+    if(lambda>0.) {
+        // Target density; where solids overlap (lambda>1) there is no fluid share
+        double rho_t=lambda>1.?sum_rho_s:sum_rho_s+(1.-lambda)*rho_f;
+        drho=rho_t-rho_f;
+    }
+    return drho;
 }
 
 /** Compute the body force density on one node: the fluid force masked by the solids, and the
