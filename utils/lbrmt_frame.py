@@ -37,19 +37,21 @@ def frame_exists(outdir, fr):
     return any(os.path.exists(os.path.join(outdir, 'fr_%04d.%s' % (fr, ext))) for ext in ('bin', 'txt'))
 
 
-def read_frame(outdir, fr):
+def read_frame(outdir, fr, names=None):
     '''Read one output frame.
 
     Args:
         outdir: Simulation output directory.
         fr: Frame number.
+        names: Names of the arrays to read (from :data:`FIELDS` and :data:`ENTRY_ARRAYS`); all if
+            None. A binary frame decompresses only these; a text frame is read whole.
 
     Returns:
         Dict with the frame number ``fr``, the grid size ``nx`` and ``ny``, the number of objects
         ``nobjs``, the solver's ``time`` (None for a text frame), the fields of :data:`FIELDS` as
         (ny, nx) arrays and the entry arrays of :data:`ENTRY_ARRAYS` as 1D arrays, the entries node by
-        node in row order. Values are float32 and int32 from a binary frame, float64 and int64 from
-        a text one.
+        node in row order, each only if asked for. Values are float32 and int32 from a binary frame,
+        float64 and int64 from a text one.
 
     Raises:
         FileNotFoundError: The frame exists in neither format.
@@ -57,16 +59,23 @@ def read_frame(outdir, fr):
     '''
     path = os.path.join(outdir, 'fr_%04d.bin' % fr)
     if os.path.exists(path):
-        return read_binary_frame(path)
-    return read_text_frame(outdir, fr)
+        return read_binary_frame(path, names)
+    frame = read_text_frame(outdir, fr)
+    if names is not None:
+        for name in FIELDS+ENTRY_ARRAYS:
+            if name not in names:
+                del frame[name]
+    return frame
 
 
-def _read_array_file(path, magic):
+def _read_array_file(path, magic, names=None):
     '''Read a file of the frame container format (``src/frame_io.cc``).
 
     Args:
         path: The file.
         magic: The 8 bytes it must start with.
+        names: Names of the arrays to read; all if None. The other arrays are skipped without being
+            decompressed.
 
     Returns:
         ``(header, time, arrays)``: the eight ``int32`` header values, the ``float64`` time and a dict of the
@@ -92,18 +101,25 @@ def _read_array_file(path, magic):
         dtype = np.dtype(buf[off+8:off+16].rstrip(b'\0').decode())
         count, nbytes = (int(v) for v in np.frombuffer(buf, '<i8', 2, off+16))
         off += 32
+        if names is not None and name not in names:
+            off += nbytes
+            continue
         raw = zlib.decompress(buf[off:off+nbytes])
         off += nbytes
         # Undo the shuffle: byte b of value e was stored at b*count+e
         arrays[name] = np.frombuffer(raw, np.uint8).reshape(dtype.itemsize, count).T.copy().view(dtype).ravel()
+    if off > len(buf):
+        raise ValueError('%s is cut short' % path)
     return header, time, arrays
 
 
-def read_binary_frame(path):
+def read_binary_frame(path, names=None):
     '''Read a binary frame file.
 
     Args:
         path: The ``fr_NNNN.bin`` file.
+        names: Names of the arrays to read; all if None. The other arrays are skipped without
+            being decompressed.
 
     Returns:
         The frame, as described in :func:`read_frame`.
@@ -111,14 +127,14 @@ def read_binary_frame(path):
     Raises:
         ValueError: The file is not a frame of a known version, or is cut short.
     '''
-    header, time, arrays = _read_array_file(path, MAGIC)
+    header, time, arrays = _read_array_file(path, MAGIC, names)
     version, _, fr, nx, ny, nobjs, nentries, _ = header
     if version != VERSION:
         raise ValueError('%s has format version %d; this reader knows %d' % (path, version, VERSION))
     frame = dict(fr=fr, nx=nx, ny=ny, nobjs=nobjs, time=time)
     for name, values in arrays.items():
         frame[name] = values.reshape(ny, nx) if name in FIELDS else values
-    if len(frame.get('id', ())) != nentries:
+    if (names is None or 'id' in names) and len(frame.get('id', ())) != nentries:
         raise ValueError('%s holds %d entries, its header says %d' % (path, len(frame.get('id', ())), nentries))
     return frame
 
