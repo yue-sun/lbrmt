@@ -22,7 +22,6 @@ int main(int argc,char **argv) {
     // Read in the parameters from the input file
     char* infile=argv[argc-1];
     char* outdir=NULL;       // Output directory name
-    char* outdir_mmap=NULL;  // Output multimaps directory name
     int niters;              // Number of total simulation iterations
     int nout;                // Number of output frames after the initial one
     int nx;                  // Number of grid points in x direction
@@ -38,7 +37,7 @@ int main(int argc,char **argv) {
     double fx_fluid_ph;      // Physical fluid force density in x direction
     double Cx;               // Length scale (benchmark dimensionless to physical)
     int nobjs;               // Number of solid objects
-    convert_cfg(infile,outdir,outdir_mmap,niters,nout,nx,ny,epsilon,bctype,
+    convert_cfg(infile,outdir,niters,nout,nx,ny,epsilon,bctype,
         rho_f,Re,tau,nu_ph,ux0,uy0,fx_fluid_ph,Cx,nobjs);
 
     // Set up LB simulation parameters
@@ -173,7 +172,7 @@ int main(int argc,char **argv) {
     }
 
     // Create the solver
-    lbrmt_2d fsi(rho_f,Re,tau,epsilon,nx,ny,0.,ratio*L,0.,L,bctype,nobjs,outdir,outdir_mmap);
+    lbrmt_2d fsi(rho_f,Re,tau,epsilon,nx,ny,0.,ratio*L,0.,L,bctype,nobjs,outdir);
     // Add solid objects
     for(int k=0;k<nobjs;k++) fsi.add_object(objs[k],mc[k],k);
     // Initialize
@@ -210,5 +209,4 @@ int main(int argc,char **argv) {
         delete mc[k];
     }
     delete [] outdir;
-    delete [] outdir_mmap;
 }

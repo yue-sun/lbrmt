@@ -54,11 +54,14 @@ omp_lflags :=
 omp_runtime := libgomp
 endif
 
+# Driver libraries: the OpenMP runtime, and zlib for the output frames
+lflags := $(omp_lflags) -lz
+
 $(info Building on $(detected_OS) with: $(cxx) $(cflags); OpenMP runtime: $(omp_runtime))
 
 # Lists of files and directories to be built
 objdir = objs
-objs   = $(objdir)/file.o $(objdir)/convert_cfg.o $(objdir)/object.o $(objdir)/lbrmt_2d.o
+objs   = $(objdir)/file.o $(objdir)/convert_cfg.o $(objdir)/object.o $(objdir)/lbrmt_2d.o $(objdir)/frame_io.o
 srcdir = src
 src    = $(patsubst $(objdir)/%.o,$(srcdir)/%.cc,$(objs))
 exedir = build
@@ -85,13 +88,13 @@ $(shell mkdir -p $(objdir))
 $(shell mkdir -p $(exedir))
 
 $(exedir)/sim_fsi: $(objdir)/sim_fsi.o $(objdir)/libf2d.a
-	$(ld_cxx) $(cflags) -o $@ $^ $(omp_lflags)
+	$(ld_cxx) $(cflags) -o $@ $^ $(lflags)
 
 $(exedir)/sim_rotate: $(objdir)/sim_rotate.o $(objdir)/libf2d.a
-	$(ld_cxx) $(cflags) -o $@ $^ $(omp_lflags)
+	$(ld_cxx) $(cflags) -o $@ $^ $(lflags)
 
 $(exedir)/sim_mix: $(objdir)/sim_mix.o $(objdir)/libf2d.a
-	$(ld_cxx) $(cflags) -o $@ $^ $(omp_lflags)
+	$(ld_cxx) $(cflags) -o $@ $^ $(lflags)
 
 $(objdir)/%.o: $(srcdir)/%.cc
 	$(cxx) $(cflags) -c -o $@ $<
@@ -106,7 +109,7 @@ CASES ?= ldc settle settlec mix rotate crowd4
 KEEP_ORDER ?=
 COMPARE_OPTS ?=
 regress:
-	REGRESS_CXX='$(cxx)' REGRESS_CFLAGS='$(cflags)' REGRESS_LD='$(ld_cxx)' REGRESS_LDFLAGS='$(omp_lflags)' \
+	REGRESS_CXX='$(cxx)' REGRESS_CFLAGS='$(cflags)' REGRESS_LD='$(ld_cxx)' REGRESS_LDFLAGS='$(lflags)' \
 	REF='$(REF)' THREADS='$(THREADS)' \
 	FORCED_THREADS='$(FORCED_THREADS)' CASES='$(CASES)' REGRESS_KEEP_ORDER='$(KEEP_ORDER)' \
 	COMPARE_OPTS='$(COMPARE_OPTS)' ./tests/regress/regress.sh

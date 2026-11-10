@@ -56,7 +56,7 @@ class lbrmt_2d {
         /** Instantitate class object. */
         lbrmt_2d(double rho_f_,double Re_,double tau_,double epsilon_,
             int nx_,int ny_,double ax_,double bx_,double ay_,double by_,
-            int bctype_,int nobjs, char *outdir_, char *outdir_mmap_,
+            int bctype_,int nobjs, char *outdir_,
             const char *obsfile_=NULL,double ux0=0.,double uy0=0.);
         /** Destroy class object. */
         ~lbrmt_2d();
@@ -129,8 +129,8 @@ class lbrmt_2d {
         
         /***************************** Post-processing routine *******************************/
         /** Set output directory. */
-        void set_dir(char *outdir_,char *outdir_mmap_);
-        /** Write to file. */
+        void set_dir(char *outdir_);
+        /** Write an output frame. */
         void output(int fr);
 
         /******************************** Diagnostic routine *********************************/
@@ -145,16 +145,8 @@ class lbrmt_2d {
         obj_field **of_list;
         /** Output directory filename. */
         char *outdir;
-        /** Output directory filename for multimaps. */
-        char *outdir_mmap;
         /** Buffer for assembling output filename. */
         char *outbuf;
-        /** Buffer for assembling output filename for multimaps. */
-        char *outbuf_mmap;
-        /** Pointer to output file. */
-        FILE *fp;
-        /** Pointer to output file for multimaps. */
-        FILE *fp_mmap;
         /** List of (k,id) pairs of the extrapolation layer being built. */
         std::vector<int> layer_list;
         /** Per-thread lists of (k,id) pairs for the layer being built. */

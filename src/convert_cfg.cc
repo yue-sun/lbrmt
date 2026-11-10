@@ -11,7 +11,6 @@
 /** Load .cfg file and convert input texts into simulation parameters.
  * \param[in] infile input .cfg file.
  * \param[in,out] outdir output directory name.
- * \param[in,out] outdir_mmap output multimaps directory name.
  * \param[in,out] niters number of total simulation iterations.
  * \param[in,out] nout number of output frames after the initial one.
  * \param[in,out] nx number of grid points in x direction.
@@ -27,7 +26,7 @@
  * \param[in,out] fx_fluid_ph physical fluid force density in x direction (used by bctype 0 only).
  * \param[in,out] Cx length scale.
  * \param[in,out] nobjs number of solid objects. */
-void convert_cfg(const char* infile,char* &outdir,char* &outdir_mmap,
+void convert_cfg(const char* infile,char* &outdir,
     int &niters,int &nout,int &nx,int &ny,double &epsilon,int &bctype,
     double &rho_f,double &Re,double &tau,double &nu_ph,
     double &ux0,double &uy0,double &fx_fluid_ph,
@@ -45,14 +44,6 @@ void convert_cfg(const char* infile,char* &outdir,char* &outdir_mmap,
     char *fp=outdir+l-3;
     *fp='o';fp[1]='u';fp[2]='t';fp[3]=0;
 
-    // Assemble output multimaps filename by appending '/mmap'
-    int nl=strlen(outdir);
-    outdir_mmap=new char[nl+6];
-    memcpy(outdir_mmap,outdir,nl);
-    char *fp_mmap=outdir_mmap+l;
-    *fp_mmap='/';fp_mmap[1]='m';fp_mmap[2]='m';
-    fp_mmap[3]='a';fp_mmap[4]='p';fp_mmap[5]=0;
-    
     // Mark every parameter as not set
     niters=nout=nx=ny=bctype=nobjs=-1;
     epsilon=rho_f=Re=tau=nu_ph=ux0=uy0=fx_fluid_ph=Cx=std::numeric_limits<double>::quiet_NaN();

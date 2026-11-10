@@ -6,39 +6,24 @@ from matplotlib.colors import Normalize
 from matplotlib.collections import LineCollection
 import os
 
+import lbrmt_frame
+
 
 def load_file(outdir, fr):
-    ''' Load one .txt file. '''
-    frname = "/fr_%04d" % fr
-    filename = outdir+frname+".txt"
-
-    contents = np.loadtxt(filename)
-    header = contents[0, :]
-    nx = int(header[-2])
-    ny = int(header[-1])
-    rho = contents[1:nx*ny+1, 2].reshape(ny, nx)
-    ux = contents[1:nx*ny+1, 3].reshape(ny, nx)
-    uy = contents[1:nx*ny+1, 4].reshape(ny, nx)
+    ''' Load the fluid fields of one frame. '''
+    frame = lbrmt_frame.read_frame(outdir, fr)
+    nx, ny = frame['nx'], frame['ny']
+    rho, ux, uy, Fx, Fy, ss = (frame[name].astype(float) for name in lbrmt_frame.FIELDS)
     speed = np.sqrt(ux*ux+uy*uy)
     vort = np.gradient(uy, axis=1)-np.gradient(ux, axis=0)
-    Fx = contents[1:nx*ny+1, 5].reshape(ny, nx)
-    Fy = contents[1:nx*ny+1, 6].reshape(ny, nx)
-    ss = contents[1:nx*ny+1, 7].reshape(ny, nx)
 
     return nx, ny, rho, ux, uy, speed, vort, Fx, Fy, ss
 
 
 def load_mmap_file(outdir, fr):
-    ''' Load one multimaps .txt file.'''
-    frname = "/fr_%04d" % fr
-    filename = outdir+"/mmap"+frname+".txt"
-    # Keep the header a row when a frame has no ref_maps
-    contents = np.loadtxt(filename, ndmin=2)
-
-    header = contents[0, :]
-    nx = int(header[-3])
-    ny = int(header[-2])
-    nobjs = int(header[-1])
+    ''' Load the ref_map entries of one frame into per-object fields. '''
+    frame = lbrmt_frame.read_frame(outdir, fr)
+    nx, ny, nobjs = frame['nx'], frame['ny'], frame['nobjs']
 
     # Initialize fields for individual object
     phi_dict = {}
@@ -53,34 +38,28 @@ def load_mmap_file(outdir, fr):
         cc_dict[obj_id] = -np.ones((ny, nx))
         detF_dict[obj_id] = np.empty((ny, nx))
 
-    # Columns of the ref_map rows: object id, i, j, remapX, remapY, phi, cc, detF
-    rows = contents[1:, :]
-    obj_ids = rows[:, 0].astype(int)
-    obj_i = rows[:, 1].astype(int)
-    obj_j = rows[:, 2].astype(int)
-    # Group the rows by object id with one stable sort
+    obj_ids = frame['id']
+    obj_i = frame['i']
+    obj_j = frame['j']
+    # Group the entries by object id with one stable sort
     order = np.argsort(obj_ids, kind='stable')
     starts = np.searchsorted(obj_ids[order], np.arange(nobjs+1))
     for obj_id in range(nobjs):
         sel = order[starts[obj_id]:starts[obj_id+1]]
         jj, ii = obj_j[sel], obj_i[sel]
-        remapX_dict[obj_id][jj, ii] = rows[sel, 3]
-        remapY_dict[obj_id][jj, ii] = rows[sel, 4]
-        phi_dict[obj_id][jj, ii] = rows[sel, 5]
-        cc_dict[obj_id][jj, ii] = rows[sel, 6]
-        detF_dict[obj_id][jj, ii] = rows[sel, 7]
+        remapX_dict[obj_id][jj, ii] = frame['X'][sel]
+        remapY_dict[obj_id][jj, ii] = frame['Y'][sel]
+        phi_dict[obj_id][jj, ii] = frame['phi'][sel]
+        cc_dict[obj_id][jj, ii] = frame['cc'][sel]
+        detF_dict[obj_id][jj, ii] = frame['detF'][sel]
 
     return nobjs, remapX_dict, remapY_dict, phi_dict, cc_dict, detF_dict
 
 
 def load_mmap_file_full(outdir, fr):
-    ''' Load one multimaps .txt file in one np array.'''
-    filename = "/fr_%04d" % fr
-    # Keep the header a row when a frame has no ref_maps
-    contents = np.loadtxt(outdir+"/mmap"+filename+".txt", ndmin=2)
-    header = contents[0, :]
-    nx = int(header[-3])
-    ny = int(header[-2])
+    ''' Load the ref_map entries of one frame into fields covering all objects. '''
+    frame = lbrmt_frame.read_frame(outdir, fr)
+    nx, ny = frame['nx'], frame['ny']
 
     # Initialize fields for all objects
     phi = np.ones((ny, nx))*nx*ny
@@ -88,20 +67,14 @@ def load_mmap_file_full(outdir, fr):
     remapY = np.empty((ny, nx))
     cc = -np.ones((ny, nx))
 
-    for row in range(1, contents.shape[0]):
-        obj_i = int(contents[row][1])
-        obj_j = int(contents[row][2])
-        obj_remapX = contents[row][3]
-        obj_remapY = contents[row][4]
-        obj_phi = contents[row][5]
-        obj_cc = contents[row][6]
-        # Ensure solid remap won't be overwritten by
-        # extrapolation remap of other solids
-        if obj_phi < 1.:
-            remapX[obj_j, obj_i] = obj_remapX
-            remapY[obj_j, obj_i] = obj_remapY
-            phi[obj_j, obj_i] = obj_phi
-            cc[obj_j, obj_i] = obj_cc
+    # Ensure solid remap won't be overwritten by
+    # extrapolation remap of other solids
+    for e in np.flatnonzero(frame['phi'] < 1.):
+        obj_i, obj_j = frame['i'][e], frame['j'][e]
+        remapX[obj_j, obj_i] = frame['X'][e]
+        remapY[obj_j, obj_i] = frame['Y'][e]
+        phi[obj_j, obj_i] = frame['phi'][e]
+        cc[obj_j, obj_i] = frame['cc'][e]
 
     return remapX, remapY, phi, cc
 

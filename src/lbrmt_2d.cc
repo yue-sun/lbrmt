@@ -7,6 +7,7 @@
 // #include <vector>
 
 #include "flow_model.hh"
+#include "frame_io.hh"
 #include "lbrmt_2d.hh"
 
 // The blur zone half-width and transition function constants shared by every ref_map
@@ -44,13 +45,12 @@ static const int extrap_nodes_per_thread=LBRMT_EXTRAP_NODES_PER_THREAD;
  * \param[in] bctype_ the boundary condition type.
  * \param[in] nobjs_ the number of all solid objects.
  * \param[in] outdir_ the output directory.
- * \param[in] outdir_mmap_ the output directory for multimaps.
  * \param[in] obsfile_ an optional binary file of boolean flags denoting rigid obstacles.
  * \param[in] ux0_ the initial fluid velocity in the x direction.
  * \param[in] uy0_ the initial fluid velocity in the y direction. */
 lbrmt_2d::lbrmt_2d(double rho_f_,double Re_,double tau_,double epsilon_,
     int nx_,int ny_,double ax_,double bx_,double ay_,double by_,
-    int bctype_,int nobjs_,char *outdir_, char *outdir_mmap_,
+    int bctype_,int nobjs_,char *outdir_,
     const char *obsfile_,double ux0_,double uy0_) :
     rho_f(rho_f_), Re(Re_), tau(tau_), nu((tau-0.5)/3.), epsilon(epsilon_),
     nx(nx_), nxb(nx+4), ny(ny_), nyb(ny+4), ax(ax_), bx(bx_), ay(ay_), by(by_),
@@ -61,7 +61,7 @@ lbrmt_2d::lbrmt_2d(double rho_f_,double Re_,double tau_,double epsilon_,
     // The blur zone of every ref_map, before the first one is created
     ref_map::set_blur_zone(epsilon);
     // Set up output directory
-    set_dir(outdir_,outdir_mmap_);
+    set_dir(outdir_);
     // Set up rigid obstacles boolean array (value-initialized to no obstacles above)
     if(obsfile_!=NULL) {
         FILE *fb=safe_fopen(obsfile_,"rb");
@@ -90,7 +90,6 @@ lbrmt_2d::~lbrmt_2d() {
     delete [] thread_offset;
     // Free output buffers
     delete [] outdir;
-    delete [] outdir_mmap;
 }
 
 /** Add an object to the simulation, creating a new obj_field class for all solid fields.
@@ -1254,54 +1253,72 @@ void lbrmt_2d::ldc_lbm() {
 }
 
 /** Set output directory.
- * \param[in] outdir_ the output directory name.
- * \param[in] outdir_mmap_ the output directory name for multimaps. */
-void lbrmt_2d::set_dir(char *outdir_,char *outdir_mmap_) {
-    // Output for standard physical fields
+ * \param[in] outdir_ the output directory name. */
+void lbrmt_2d::set_dir(char *outdir_) {
     size_t l=strlen(outdir_)+1;
     outdir=new char[2*l+32];
     memcpy(outdir,outdir_,sizeof(char)*l);
     outbuf=outdir+l;
     // Create output directory, if it doesn't exist.
     mkdir(outdir,S_IRWXU|S_IRWXG|S_IROTH|S_IXOTH);
-
-    // Output for multimaps
-    size_t l_mmap=strlen(outdir_mmap_)+1;
-    outdir_mmap=new char[2*l_mmap+32];
-    memcpy(outdir_mmap,outdir_mmap_,sizeof(char)*l_mmap);
-    outbuf_mmap=outdir_mmap+l_mmap;
-    // Create output directory, if it doesn't exist.
-    mkdir(outdir_mmap,S_IRWXU|S_IRWXG|S_IROTH|S_IXOTH);
 }
 
-/** Write to file.
+/** Write an output frame to <outdir>/fr_NNNN.bin.
  * \param[in] fr the frame number */
 void lbrmt_2d::output(int fr) {
-    // Header line prints the timestep and system dimensions
-    sprintf(outbuf,"%s/fr_%04d.txt",outdir,fr);
-    fp=safe_fopen(outbuf,"w");
-    fprintf(fp,"0 0 0 0 0 %d %d %d\n",fr,nx,ny);
-    // Header line prints the timestep and system dimensions for multimaps
-    sprintf(outbuf_mmap,"%s/fr_%04d.txt",outdir_mmap,fr);
-    fp_mmap=safe_fopen(outbuf_mmap,"w");
-    fprintf(fp_mmap,"0 0 0 0 %d %d %d %d\n",fr,nx,ny,nobjs);
-    // Output the physical fields, recording the first non-finite node
-    int bad_i=-1,bad_j=-1;
+    // The fields, recording the first non-finite node
+    int n=nx*ny,bad=n;
+    std::vector<float> fields(6*(size_t)n);
+#pragma omp parallel for reduction(min:bad)
+    for(int j=0;j<ny;j++) {
+        for(int i=0;i<nx;i++) {
+            int k=j*nxb+i,p=j*nx+i;
+            fields[p]=f[k].rho;
+            fields[n+p]=f[k].ux;
+            fields[2*n+p]=f[k].uy;
+            fields[3*n+p]=f[k].Fx;
+            fields[4*n+p]=f[k].Fy;
+            fields[5*n+p]=f[k].ss;
+            if(p<bad&&!(finite_value(f[k].rho)&&finite_value(f[k].ux)&&finite_value(f[k].uy))) bad=p;
+        }
+    }
+
+    // The ref_map entries
+    int nentries=0;
+    for(int j=0;j<ny;j++) for(int i=0;i<nx;i++) nentries+=f[j*nxb+i].counter_mmap;
+    std::vector<int> entry_ints(4*(size_t)nentries+1);
+    std::vector<float> entry_floats(4*(size_t)nentries+1);
+    int e=0;
     for(int j=0;j<ny;j++) {
         for(int i=0;i<nx;i++) {
             int k=j*nxb+i;
-            fprintf(fp,"%d %d %g %g %g %g %g %g\n",i,j,f[k].rho,f[k].ux,f[k].uy,f[k].Fx,f[k].Fy,f[k].ss);
-            if(bad_i<0&&!(finite_value(f[k].rho)&&finite_value(f[k].ux)&&finite_value(f[k].uy))) {
-                bad_i=i;bad_j=j;
-            }
-            for(int q=0;q<f[k].counter_mmap;q++) {
+            for(int q=0;q<f[k].counter_mmap;q++,e++) {
                 ref_map &rmap=f[k].mmap[q];
-                fprintf(fp_mmap,"%d %d %d %g %g %g %d %g\n",rmap.id,i,j,rmap.X,rmap.Y,rmap.phi,rmap.cc,rmap.detF); 
+                entry_ints[e]=rmap.id;
+                entry_ints[nentries+e]=i;
+                entry_ints[2*nentries+e]=j;
+                entry_ints[3*nentries+e]=rmap.cc;
+                entry_floats[e]=rmap.X;
+                entry_floats[nentries+e]=rmap.Y;
+                entry_floats[2*nentries+e]=rmap.phi;
+                entry_floats[3*nentries+e]=rmap.detF;
             }
         }
     }
-    fclose(fp);
-    fclose(fp_mmap);
+
+    // Shuffle and compress the arrays, one per thread, and write the frame
+    static const char *field_names[6]={"rho","ux","uy","Fx","Fy","ss"};
+    static const char *entry_int_names[4]={"id","i","j","cc"};
+    static const char *entry_float_names[4]={"X","Y","phi","detF"};
+    std::vector<frame_array> arrays(14);
+#pragma omp parallel for schedule(dynamic)
+    for(int a=0;a<14;a++) {
+        if(a<6) pack_frame_array(arrays[a],field_names[a],"<f4",&fields[(size_t)a*n],n,4);
+        else if(a<10) pack_frame_array(arrays[a],entry_int_names[a-6],"<i4",&entry_ints[(size_t)(a-6)*nentries],nentries,4);
+        else pack_frame_array(arrays[a],entry_float_names[a-10],"<f4",&entry_floats[(size_t)(a-10)*nentries],nentries,4);
+    }
+    sprintf(outbuf,"%s/fr_%04d.bin",outdir,fr);
+    write_frame(outbuf,fr,nx,ny,nobjs,nentries,time,arrays);
     printf("Output %d done.\n",fr);
     // Report the fluid entries whose map folded since the last frame
     if(fold_fluid_count>0) {
@@ -1310,9 +1327,9 @@ void lbrmt_2d::output(int fr) {
         fold_fluid_count=0;
     }
     // Stop a run that has blown up, after writing this frame
-    if(bad_i>=0) {
+    if(bad<n) {
         fprintf(stderr,"Error: non-finite density or velocity at (i,j)=(%d,%d) in frame %d, t=%g\n",
-            bad_i,bad_j,fr,time);
+            bad%nx,bad/nx,fr,time);
         exit(1);
     }
 }
