@@ -14,6 +14,8 @@
 # Environment (default in brackets):
 #   REGRESS_CXX     compiler command with its OpenMP flag [g++ -fopenmp]
 #   REGRESS_CFLAGS  compiler flags [-Wall -ansi -pedantic -O3]
+#   REGRESS_LD      command that links the drivers [REGRESS_CXX]
+#   REGRESS_LDFLAGS libraries added to the drivers' link [none]
 #   REF             git ref, or a directory holding src/, to compare against [HEAD]
 #   THREADS         thread counts for the working tree [1 6]
 #   FORCED_THREADS  thread counts for the forced-band build; empty to skip [6]
@@ -29,6 +31,8 @@ root=$(cd "$here/../.." && pwd)
 out=$root/tests/out
 cxx=${REGRESS_CXX:-g++ -fopenmp}
 flags=${REGRESS_CFLAGS:--Wall -ansi -pedantic -O3}
+ld=${REGRESS_LD:-$cxx}
+ldflags=${REGRESS_LDFLAGS:-}
 ref=${REF:-HEAD}
 threads=${THREADS:-1 6}
 forced_threads=${FORCED_THREADS-6}
@@ -82,7 +86,8 @@ build() {
             objs="$objs $dir/$(basename "$s" .cc).o"
         done
         for s in sim_fsi sim_mix sim_rotate; do
-            $cxx $flags $extra -I"$src" -include "$here/regress_hook.hh" -o "$dir/$s" "$src/$s.cc" $objs || return 1
+            $cxx $flags $extra -I"$src" -include "$here/regress_hook.hh" -c -o "$dir/$s.o" "$src/$s.cc" || return 1
+            $ld $flags $extra -o "$dir/$s" "$dir/$s.o" $objs $ldflags || return 1
         done
     } > "$dir/build.log" 2>&1
 }

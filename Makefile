@@ -40,7 +40,21 @@ cflags := -Wall -ansi -pedantic -O3
 #-O3 -fsanitize=address
 lp_lflags := -llapack -lblas
 
-$(info Building on $(detected_OS) with: $(cxx) $(cflags))
+# OpenMP runtime: Homebrew's libomp on macOS if installed, else libgomp (make libomp_dir=)
+ifeq ($(detected_OS), Darwin)
+libomp_dir ?= $(firstword $(wildcard /opt/homebrew/opt/libomp/lib /usr/local/opt/libomp/lib))
+endif
+ifneq ($(libomp_dir),)
+ld_cxx := $(filter-out -fopenmp,$(cxx))
+omp_lflags := -L$(libomp_dir) -lomp -Wl,-rpath,$(libomp_dir)
+omp_runtime := libomp ($(libomp_dir))
+else
+ld_cxx := $(cxx)
+omp_lflags :=
+omp_runtime := libgomp
+endif
+
+$(info Building on $(detected_OS) with: $(cxx) $(cflags); OpenMP runtime: $(omp_runtime))
 
 # Lists of files and directories to be built
 objdir = objs
@@ -70,14 +84,14 @@ $(shell mkdir -p $(objdir))
 # Create directory for executables
 $(shell mkdir -p $(exedir))
 
-$(exedir)/sim_fsi: $(srcdir)/sim_fsi.cc $(objdir)/libf2d.a
-	$(cxx) $(cflags) -o $@ $^
+$(exedir)/sim_fsi: $(objdir)/sim_fsi.o $(objdir)/libf2d.a
+	$(ld_cxx) $(cflags) -o $@ $^ $(omp_lflags)
 
-$(exedir)/sim_rotate: $(srcdir)/sim_rotate.cc $(objdir)/libf2d.a
-	$(cxx) $(cflags) -o $@ $^
+$(exedir)/sim_rotate: $(objdir)/sim_rotate.o $(objdir)/libf2d.a
+	$(ld_cxx) $(cflags) -o $@ $^ $(omp_lflags)
 
-$(exedir)/sim_mix: $(srcdir)/sim_mix.cc $(objdir)/libf2d.a
-	$(cxx) $(cflags) -o $@ $^
+$(exedir)/sim_mix: $(objdir)/sim_mix.o $(objdir)/libf2d.a
+	$(ld_cxx) $(cflags) -o $@ $^ $(omp_lflags)
 
 $(objdir)/%.o: $(srcdir)/%.cc
 	$(cxx) $(cflags) -c -o $@ $<
@@ -92,7 +106,8 @@ CASES ?= ldc settle settlec mix rotate crowd4
 KEEP_ORDER ?=
 COMPARE_OPTS ?=
 regress:
-	REGRESS_CXX='$(cxx)' REGRESS_CFLAGS='$(cflags)' REF='$(REF)' THREADS='$(THREADS)' \
+	REGRESS_CXX='$(cxx)' REGRESS_CFLAGS='$(cflags)' REGRESS_LD='$(ld_cxx)' REGRESS_LDFLAGS='$(omp_lflags)' \
+	REF='$(REF)' THREADS='$(THREADS)' \
 	FORCED_THREADS='$(FORCED_THREADS)' CASES='$(CASES)' REGRESS_KEEP_ORDER='$(KEEP_ORDER)' \
 	COMPARE_OPTS='$(COMPARE_OPTS)' ./tests/regress/regress.sh
 
