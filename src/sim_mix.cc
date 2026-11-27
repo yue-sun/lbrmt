@@ -37,40 +37,26 @@ int main(int argc,char **argv) {
     double uy0;              // Initial fluid velocity in y direction
     double fx_fluid_ph;      // Physical fluid force density in x direction
     double fy_fluid_ph;      // Physical fluid force density in y direction
-    double dx;               // Physical grid spacing
-    double dt;               // Physical timestep
-    double C_rho;            // Density scale (benchmark dimensionless to physical)
+    double Cx;               // Length scale (benchmark dimensionless to physical)
+    double Crho;             // Density scale (benchmark dimensionless to physical)
     int nobjs;               // Number of solid objects
     convert_cfg(infile,outdir,outdir_mmap,niters,nout,nx,ny,epsilon,bctype,
-        rho_f,Re,tau,nu_ph,ux0,uy0,fx_fluid_ph,fy_fluid_ph,dx,dt,C_rho,nobjs);
+        rho_f,Re,tau,nu_ph,ux0,uy0,fx_fluid_ph,fy_fluid_ph,Cx,Crho,nobjs);
 
     // Set up LB simulation parameters
-    double L=fmin(nx,ny);           // Characteristic length scale
+    double dx=Cx/ny;                // Physical grid spacing
+    double ratio=double(nx)/ny;     // Domain aspect ratio
+    double L=ny;                    // Characteristic length scale
     double c=sqrt(1./3);            // LB speed of sound
     double cs2=1./3;                // LB speed of sound squared
     double nu=cs2*(tau-0.5);        // LB kinematic viscosity
-
-    // Determine dt or tau based on input
-    // nu_ph = cs^2 * (tau - 0.5) dx^2 / dt
-    if(tau==0.) {
-        // Determine tau based on dt and nu_ph
-        nu=nu_ph/dx/dx*dt;        // LB kinematic viscosity
-        tau=nu/cs2+0.5;
-    } else if (dt==0. && tau>0.5) {
-        // Determine dt based on tau and nu_ph
-        dt=nu/nu_ph*dx*dx;        // Physical timestep
-    }
-    
+    double dt=nu/nu_ph*dx*dx;       // Physical time spacing in fluid
     double umax_ph=Re*nu_ph/(L*dx); // Physical umax in fluid
     double umax=Re*nu/L;            // LB umax in fluid
     double Ma=umax/c;               // LB Mach number
 
     if(Ma>0.3 && strcmp(argv[1],"-m")!=0) {
         printf("Error: Compressible Mach number %g is too large (Ma*>0.3).\n",Ma);
-        return -1;
-    }
-    if(tau<=0.5 && strcmp(argv[1],"-m")!=0) {
-        printf("Error: Relaxation time tau = %g is too small (tau*>0.5).\n",tau);
         return -1;
     }
 
@@ -136,23 +122,18 @@ int main(int argc,char **argv) {
         // Read in the parameters from the input file for solid objects
         int obj_type; // Solid geometry type
         double rho_s; // Dimensionless solid density
-        double G;     // Dimensionless solid shear modulus
+        double G_dim; // Dimensionless solid shear modulus
         double cx;    // Dimensionless center of solid object in x direction
         double cy;    // Dimensionless center of solid object in y direction
         double cr;    // Dimensionless size of solid object
-        convert_solid_cfg(infile,obj_type,rho_s,G,cx,cy,cr);
+        convert_solid_cfg(infile,obj_type,rho_s,G_dim,cx,cy,cr);
 
+        double C_rho=1000.0;          // Conversion factor of density
         double C_G=C_rho*dx*dx/dt/dt; // Conversion factor of small-strain shear modulus
         double C_g=dx/dt/dt;          // Conversion factor of force density
+        double G_ph=G_dim*C_rho;      // Physical solid shear modulus
         double grav=convert_set_force(rho_f,rho_s,C_g);
         bool set_velocity=false;
-        
-        // Check timestep stability
-        double dt1=sqrtl(rho_s/G)*dx;
-        if(dt>dt1 && strcmp(argv[1],"-m")!=0) {
-            printf("Error: Timestep is larger than shear wave limit (dt_I = %g).\n",dt1);
-            return -1;
-        }
 
         object *os;
         mat_const *one_mc;
@@ -174,7 +155,7 @@ int main(int argc,char **argv) {
                     }
                     objs.push_back(os);
                     // Assign material constants
-                    one_mc=new mat_const(convert_G(G,C_G),rho_s,set_velocity);
+                    one_mc=new mat_const(convert_G(G_ph,C_G),rho_s,set_velocity);
                     mc.push_back(one_mc);
                 }
             }
@@ -191,7 +172,7 @@ int main(int argc,char **argv) {
                     }
                     objs.push_back(os);
                     // Assign material constants
-                    one_mc=new mat_const(convert_G(G,C_G),rho_s,set_velocity);
+                    one_mc=new mat_const(convert_G(G_ph,C_G),rho_s,set_velocity);
                     mc.push_back(one_mc);
                 }
             }
@@ -211,7 +192,7 @@ int main(int argc,char **argv) {
                     }
                     objs.push_back(os);
                     // Assign material constants
-                    one_mc=new mat_const(convert_G(G,C_G),rho_s,set_velocity);
+                    one_mc=new mat_const(convert_G(G_ph,C_G),rho_s,set_velocity);
                     mc.push_back(one_mc);
                 }
             }
@@ -229,7 +210,7 @@ int main(int argc,char **argv) {
                     }
                     objs.push_back(os);
                     // Assign material constants
-                    one_mc=new mat_const(convert_G(G,C_G),rho_s,set_velocity);
+                    one_mc=new mat_const(convert_G(G_ph,C_G),rho_s,set_velocity);
                     mc.push_back(one_mc);
                 }
             }
@@ -237,17 +218,16 @@ int main(int argc,char **argv) {
         }
 
         // Print simulation parameters for solid objects
-        printf("shear wave timestep limit               dt_I:          %g\n"
-               "solid geometry type                     obj_type:      %s\n"
+        printf("solid geometry type                     obj_type:      %s\n"
                "dimensionless solid density             rho_s          %g\n"
-               "dimensionless solid shear modulus       G:             %g\n"
+               "dimensionless solid shear modulus       G_dim:         %g\n"
                "length scale of solid object            cr:            %g\n"
                "==========================================================================\n",
-               dt1,objtext.c_str(),rho_s,G,cr);
+               objtext.c_str(),rho_s,G_dim,cr);
     }
 
     // Create the solver
-    lbrmt_2d fsi(rho_f,Re,tau,epsilon,nx,ny,0.,nx,0.,ny,bctype,nobjs,outdir,outdir_mmap);
+    lbrmt_2d fsi(rho_f,Re,tau,epsilon,nx,ny,0.,ratio*L,0.,L,bctype,nobjs,outdir,outdir_mmap);
     // Add solid objects
     for(int k=0;k<nobjs;k++) fsi.add_object(objs[k],mc[k],k);
     // Initialize

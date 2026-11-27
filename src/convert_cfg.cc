@@ -24,15 +24,14 @@
  * \param[in,out] uy0 initial fluid velocity in y direction.
  * \param[in,out] fx_fluid_ph physical fluid force density in x direction.
  * \param[in,out] fy_fluid_ph physical fluid force density in y direction.
- * \param[in,out] dx physical grid spacing.
- * \param[in,out] dt physical time step.
- * \param[in,out] C_rho density scale.
+ * \param[in,out] Cx length scale.
+ * \param[in,out] Crho density scale.
  * \param[in,out] nobjs number of solid objects. */
 void convert_cfg(const char* infile,char* &outdir,char* &outdir_mmap,
     int &niters,int &nout,int &nx,int &ny,double &epsilon,int &bctype,
     double &rho_f,double &Re,double &tau,double &nu_ph,
     double &ux0,double &uy0,double &fx_fluid_ph,double &fy_fluid_ph,
-    double &dx,double &dt,double &C_rho,int &nobjs) {
+    double &Cx,double &Crho,int &nobjs) {
     // Check that the input filename ends in '.cfg'
     int l=strlen(infile),ln=1;
     if(l<4) fatal_error("Filename is too short",1);
@@ -92,9 +91,8 @@ void convert_cfg(const char* infile,char* &outdir,char* &outdir_mmap,
         else if(se(bp,"uy0")) uy0=final_double(ln);
         else if(se(bp,"fx_fluid_ph")) fx_fluid_ph=final_double(ln);
         else if(se(bp,"fy_fluid_ph")) fy_fluid_ph=final_double(ln);
-        else if(se(bp,"dx")) dx=final_double(ln);
-        else if(se(bp,"dt")) dt=final_double(ln);
-        else if(se(bp,"C_rho")) C_rho=final_double(ln);
+        else if(se(bp,"Cx")) Cx=final_double(ln);
+        else if(se(bp,"Crho")) Crho=final_double(ln);
         else if(se(bp,"nobjs")) nobjs=final_int(ln);
         ln++;
     }
@@ -116,9 +114,8 @@ void convert_cfg(const char* infile,char* &outdir,char* &outdir_mmap,
     check_invalid(uy0,"uy0");
     check_invalid(fx_fluid_ph,"fx_fluid_ph");
     check_invalid(fy_fluid_ph,"fy_fluid_ph");
-    check_invalid(dx,"dx");
-    check_invalid(dt,"dt");
-    check_invalid(C_rho,"C_rho");
+    check_invalid(Cx,"Cx");
+    check_invalid(Crho,"Crho");
     check_invalid(nobjs,"nobjs");
 }
 
@@ -127,12 +124,12 @@ void convert_cfg(const char* infile,char* &outdir,char* &outdir_mmap,
  * \param[in] infile input .cfg file.
  * \param[in,out] obj_type solid object type.
  * \param[in,out] rho_s dimensionless solid density.
- * \param[in,out] G dimensionless solid shear modulus.
+ * \param[in,out] G_dim dimensionless solid shear modulus.
  * \param[in,out] cx dimensionless center of solid object in x direction.
  * \param[in,out] cy dimensionless center of solid object in y direction.
  * \param[in,out] cr dimensionless size of solid object. */
 void convert_solid_cfg(const char* infile,int &obj_type,double &rho_s,
-    double &G,double &cx,double &cy,double &cr) {
+    double &G_dim,double &cx,double &cy,double &cr) {
     // Check that the input filename ends in '.cfg'
     int l=strlen(infile),ln=1;
     if(l<4) fatal_error("Filename is too short",1);
@@ -162,7 +159,7 @@ void convert_solid_cfg(const char* infile,int &obj_type,double &rho_s,
         // Look for a known keyword, and read in any extra values
         if(se(bp,"obj_type")) obj_type=final_int(ln);
         else if(se(bp,"rho_s")) rho_s=final_double(ln);
-        else if(se(bp,"G")) G=final_double(ln);
+        else if(se(bp,"G_dim")) G_dim=final_double(ln);
         else if(se(bp,"cx")) cx=final_double(ln);
         else if(se(bp,"cy")) cy=final_double(ln);
         else if(se(bp,"cr")) cr=final_double(ln);
@@ -174,7 +171,7 @@ void convert_solid_cfg(const char* infile,int &obj_type,double &rho_s,
     // Check that all parameters have been specified
     check_invalid(obj_type,"obj_type");
     check_invalid(rho_s,"rho_s");
-    check_invalid(G,"G");
+    check_invalid(G_dim,"G_dim");
     check_invalid(cx,"cx");
     check_invalid(cy,"cy");
     check_invalid(cr,"cr");

@@ -19,12 +19,12 @@ void convert_cfg(const char* infile,char* &outdir,char* &outdir_mmap,
     int &niters,int &nout,int &nx,int &ny,double &epsilon,int &bctype,
     double &rho_f,double &Re,double &tau,double &nu_ph,
     double &ux0,double &uy0,double &fx_fluid_ph,double &fy_fluid_ph,
-    double &dx, double &dt,double &C_rho,int &nobjs);
+    double &Cx,double &Crho,int &nobjs);
 
 /** Load .cfg file and convert input texts into simulation parameters.
  * for solid objects. */
 void convert_solid_cfg(const char* infile,int &obj_type,double &rho_s,
-    double &G,double &cx,double &cy,double &cr);
+    double &G_dim,double &cx,double &cy,double &cr);
 
 /** Find the next token in a string and interpret it as a double precision
  * floating point number. If none is availble, it gives an error message. */

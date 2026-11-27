@@ -101,7 +101,7 @@ void lbrmt_2d::init_remap() {
                 o->transform(x,y,XX,YY); // (x,y) world space, (X,Y) object space
                 double phi=o->phi(XX,YY);
                 // Create ref_map if within the blur zone
-                if(phi<(epsilon<2.?(epsilon<1.?8.*epsilon:4.*epsilon):2.*epsilon)) {
+                if(phi<(epsilon<2.?4.*epsilon:2.*epsilon)) {
                     // Initially allocate length of 2 for the mmap array
                     // Since assumed all solids are not overlapping, only 1 ref_map is present
                     if(fbase[k].counter_mmap<1) fbase[k].mmap=new ref_map[4];
@@ -1327,7 +1327,7 @@ inline void lbrmt_2d::build_layer(int i,int j,int k,int ll,std::vector<int> &l,i
         // Case 2.1: max_length can store one more ref_map
         if(d+1<fbase[k].max_mmap) {
             // Create a new ref_map at the end
-            fbase[k].mmap[d]=ref_map(1000000.,1000000.,10000.,id,epsilon);
+            fbase[k].mmap[d]=ref_map(10000.,10000.,100.,id,epsilon);
         // Case 2.2: max_length cannot store one more ref_map
         } else {
             // Allocate more memory by doubling max_mmap
@@ -1337,7 +1337,7 @@ inline void lbrmt_2d::build_layer(int i,int j,int k,int ll,std::vector<int> &l,i
             ref_map* nmmap=new ref_map[nmax_mmap];
             // Copy the old array to the new one
             memcpy((void*)nmmap,(void*)fbase[k].mmap,sizeof(ref_map)*omax_mmap);
-            nmmap[d]=ref_map(1000000.,1000000.,10000.,id,epsilon);
+            nmmap[d]=ref_map(10000.,10000.,100.,id,epsilon);
             delete [] fbase[k].mmap;
             fbase[k].mmap=nmmap;
             fbase[k].max_mmap=nmax_mmap;
@@ -1372,7 +1372,7 @@ inline void lbrmt_2d::resolve_overflow(int ll,std::vector<int> &l) {
             ref_map* nmmap=new ref_map[nmax_mmap];
             // Copy the old array to the new one
             memcpy((void*)nmmap,(void*)fbase[k].mmap,sizeof(ref_map)*omax_mmap);
-            nmmap[fbase[k].counter_mmap++]=ref_map(1000000.,1000000.,10000.,id,epsilon);
+            nmmap[fbase[k].counter_mmap++]=ref_map(10000.,10000.,100.,id,epsilon);
             delete [] fbase[k].mmap;
             fbase[k].mmap=nmmap;
             fbase[k].max_mmap=nmax_mmap;

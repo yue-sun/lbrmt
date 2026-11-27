@@ -105,30 +105,30 @@ class lattice {
             fc8=w2*drho;
             fc0=-fc1-fc2-fc3-fc4-fc5-fc6-fc7-fc8;
 
-            feq0=w0*rho*(1.-0.5*usq/cs2)                                       ;
-            feq1=w1*rho*(1.+ux/cs2+0.5*uxsq/cs4-0.5*usq/cs2)                   ;
-            feq2=w1*rho*(1.+uy/cs2+0.5*uysq/cs4-0.5*usq/cs2)                   ;
-            feq3=w1*rho*(1.-ux/cs2+0.5*uxsq/cs4-0.5*usq/cs2)                   ;
-            feq4=w1*rho*(1.-uy/cs2+0.5*uysq/cs4-0.5*usq/cs2)                   ;
-            feq5=w2*rho*(1.+( ux+uy)/cs2+0.5*( ux+uy)*( ux+uy)/cs4-0.5*usq/cs2);
-            feq6=w2*rho*(1.+(-ux+uy)/cs2+0.5*(-ux+uy)*(-ux+uy)/cs4-0.5*usq/cs2);
-            feq7=w2*rho*(1.+(-ux-uy)/cs2+0.5*(-ux-uy)*(-ux-uy)/cs4-0.5*usq/cs2);
-            feq8=w2*rho*(1.+( ux-uy)/cs2+0.5*( ux-uy)*( ux-uy)/cs4-0.5*usq/cs2);
+            feq0=w0*rho*(1.-0.5*usq/cs2)                                       -fc0;
+            feq1=w1*rho*(1.+ux/cs2+0.5*uxsq/cs4-0.5*usq/cs2)                   -fc1;
+            feq2=w1*rho*(1.+uy/cs2+0.5*uysq/cs4-0.5*usq/cs2)                   -fc2;
+            feq3=w1*rho*(1.-ux/cs2+0.5*uxsq/cs4-0.5*usq/cs2)                   -fc3;
+            feq4=w1*rho*(1.-uy/cs2+0.5*uysq/cs4-0.5*usq/cs2)                   -fc4;
+            feq5=w2*rho*(1.+( ux+uy)/cs2+0.5*( ux+uy)*( ux+uy)/cs4-0.5*usq/cs2)-fc5;
+            feq6=w2*rho*(1.+(-ux+uy)/cs2+0.5*(-ux+uy)*(-ux+uy)/cs4-0.5*usq/cs2)-fc6;
+            feq7=w2*rho*(1.+(-ux-uy)/cs2+0.5*(-ux-uy)*(-ux-uy)/cs4-0.5*usq/cs2)-fc7;
+            feq8=w2*rho*(1.+( ux-uy)/cs2+0.5*( ux-uy)*( ux-uy)/cs4-0.5*usq/cs2)-fc8;
         }
 
         /** Collide to calculate the newly-updated population for the next timestep.
          * \param[in] invtau 1/tau. */
         inline void collide(double invtau) {
             // Collision operator
-            double Omega0=-invtau*(f0-feq0)-invtau*fc0;
-            double Omega1=-invtau*(f1-feq1)-invtau*fc1;
-            double Omega2=-invtau*(f2-feq2)-invtau*fc2;
-            double Omega3=-invtau*(f3-feq3)-invtau*fc3;
-            double Omega4=-invtau*(f4-feq4)-invtau*fc4;
-            double Omega5=-invtau*(f5-feq5)-invtau*fc5;
-            double Omega6=-invtau*(f6-feq6)-invtau*fc6;
-            double Omega7=-invtau*(f7-feq7)-invtau*fc7;
-            double Omega8=-invtau*(f8-feq8)-invtau*fc8;
+            double Omega0=-invtau*(f0-feq0);
+            double Omega1=-invtau*(f1-feq1);
+            double Omega2=-invtau*(f2-feq2);
+            double Omega3=-invtau*(f3-feq3);
+            double Omega4=-invtau*(f4-feq4);
+            double Omega5=-invtau*(f5-feq5);
+            double Omega6=-invtau*(f6-feq6);
+            double Omega7=-invtau*(f7-feq7);
+            double Omega8=-invtau*(f8-feq8);
 
             // Update populations with collision operator
             f0+=Omega0;
