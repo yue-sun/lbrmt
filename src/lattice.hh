@@ -19,11 +19,9 @@ class lattice {
         double rho,ux,uy;
         /** Populations at current state. */
         double f0,f1,f2,f3,f4,f5,f6,f7,f8;
-        /** Equilibrium populations (also used to store streamed populations). */
+        /** Equilibrium populations of the initial state, then the streamed populations. */
         double feq0,feq1,feq2,feq3,feq4,feq5,feq6,feq7,feq8;
-        /** Force density at current state. */
-        double F0,F1,F2,F3,F4,F5,F6,F7,F8;
-        /** Smooth flux correction on populations at current state. */
+        /** Smooth flux correction of the last collision (stored, so that it is rounded on its own). */
         double fc0,fc1,fc2,fc3,fc4,fc5,fc6,fc7,fc8;
         /** Net (smooth Heavisided solid and fluid) external force density. */
         double Fx,Fy;
@@ -46,13 +44,24 @@ class lattice {
         double total_lambda;
         /** Left and bottom determinant of inverse of deformation gradient. */
         double invdetF_left,invdetF_bottom;
-        /** Total determinant of deformation gradient. */
-        double total_detF;
         /** Average of the inverse of detF. */
         double avg_invdetF;
 
-        /** Destroy function. */
-        virtual ~lattice() {}
+        /** Instantiate class object with every field set to zero and an empty mmap array, so that
+         * no routine reads uninitialized memory (e.g. delete [] mmap when the array is first grown,
+         * or total_lambda in equilibrium() before total_solid_fraction() has run). */
+        lattice() : obs(false), mmap(NULL), counter_mmap(0), max_mmap(0) {
+            rho=ux=uy=0.;
+            f0=f1=f2=f3=f4=f5=f6=f7=f8=0.;
+            feq0=feq1=feq2=feq3=feq4=feq5=feq6=feq7=feq8=0.;
+            fc0=fc1=fc2=fc3=fc4=fc5=fc6=fc7=fc8=0.;
+            Fx=Fy=ss=0.;
+            sla=slb=slc=sld=0.;
+            sba=sbb=sbc=sbd=0.;
+            total_lambda=invdetF_left=invdetF_bottom=avg_invdetF=0.;
+        }
+        /** Destroy function (not virtual, to keep a node small). */
+        ~lattice() {}
 
         /** Initialize hydro variables with force fields, p.p 249 Kruger's book.
          * \param[in] macro_rho the Heavisided macroscopic density.
@@ -87,7 +96,7 @@ class lattice {
             uy=1./rho*(f2+f5+f6-f4-f7-f8)+0.5/rho*Fy;
         }
 
-        /** Calculate the equilibrium populations.
+        /** Calculate the equilibrium populations of the initial state into feq.
          * \param[in] drho target density difference. */
         inline void equilibrium(double drho) {
             double uxsq=ux*ux;
@@ -105,30 +114,72 @@ class lattice {
             fc8=w2*drho;
             fc0=-fc1-fc2-fc3-fc4-fc5-fc6-fc7-fc8;
 
-            feq0=w0*rho*(1.-0.5*usq/cs2)                                       ;
-            feq1=w1*rho*(1.+ux/cs2+0.5*uxsq/cs4-0.5*usq/cs2)                   ;
-            feq2=w1*rho*(1.+uy/cs2+0.5*uysq/cs4-0.5*usq/cs2)                   ;
-            feq3=w1*rho*(1.-ux/cs2+0.5*uxsq/cs4-0.5*usq/cs2)                   ;
-            feq4=w1*rho*(1.-uy/cs2+0.5*uysq/cs4-0.5*usq/cs2)                   ;
-            feq5=w2*rho*(1.+( ux+uy)/cs2+0.5*( ux+uy)*( ux+uy)/cs4-0.5*usq/cs2);
-            feq6=w2*rho*(1.+(-ux+uy)/cs2+0.5*(-ux+uy)*(-ux+uy)/cs4-0.5*usq/cs2);
-            feq7=w2*rho*(1.+(-ux-uy)/cs2+0.5*(-ux-uy)*(-ux-uy)/cs4-0.5*usq/cs2);
-            feq8=w2*rho*(1.+( ux-uy)/cs2+0.5*( ux-uy)*( ux-uy)/cs4-0.5*usq/cs2);
+            feq0=w0*rho*(1.-0.5*usq/cs2)                                       -fc0;
+            feq1=w1*rho*(1.+ux/cs2+0.5*uxsq/cs4-0.5*usq/cs2)                   -fc1;
+            feq2=w1*rho*(1.+uy/cs2+0.5*uysq/cs4-0.5*usq/cs2)                   -fc2;
+            feq3=w1*rho*(1.-ux/cs2+0.5*uxsq/cs4-0.5*usq/cs2)                   -fc3;
+            feq4=w1*rho*(1.-uy/cs2+0.5*uysq/cs4-0.5*usq/cs2)                   -fc4;
+            feq5=w2*rho*(1.+( ux+uy)/cs2+0.5*( ux+uy)*( ux+uy)/cs4-0.5*usq/cs2)-fc5;
+            feq6=w2*rho*(1.+(-ux+uy)/cs2+0.5*(-ux+uy)*(-ux+uy)/cs4-0.5*usq/cs2)-fc6;
+            feq7=w2*rho*(1.+(-ux-uy)/cs2+0.5*(-ux-uy)*(-ux-uy)/cs4-0.5*usq/cs2)-fc7;
+            feq8=w2*rho*(1.+( ux-uy)/cs2+0.5*( ux-uy)*( ux-uy)/cs4-0.5*usq/cs2)-fc8;
         }
 
-        /** Collide to calculate the newly-updated population for the next timestep.
+        /** Relax the populations for the next timestep: the equilibrium populations with the smooth
+         * flux correction, Guo's forcing term (pp. 236-237 of Kruger's book) and the BGK collision.
+         * \param[in] drho target density difference.
          * \param[in] invtau 1/tau. */
-        inline void collide(double invtau) {
+        inline void collide(double drho,double invtau) {
+            double uxsq=ux*ux;
+            double uysq=uy*uy;
+            double usq=uxsq+uysq;
+
+            // Smooth flux correction
+            fc1=w1*drho;
+            fc2=w1*drho;
+            fc3=w1*drho;
+            fc4=w1*drho;
+            fc5=w2*drho;
+            fc6=w2*drho;
+            fc7=w2*drho;
+            fc8=w2*drho;
+            fc0=-fc1-fc2-fc3-fc4-fc5-fc6-fc7-fc8;
+
+            // Equilibrium populations
+            double e0=w0*rho*(1.-0.5*usq/cs2)                                       -fc0;
+            double e1=w1*rho*(1.+ux/cs2+0.5*uxsq/cs4-0.5*usq/cs2)                   -fc1;
+            double e2=w1*rho*(1.+uy/cs2+0.5*uysq/cs4-0.5*usq/cs2)                   -fc2;
+            double e3=w1*rho*(1.-ux/cs2+0.5*uxsq/cs4-0.5*usq/cs2)                   -fc3;
+            double e4=w1*rho*(1.-uy/cs2+0.5*uysq/cs4-0.5*usq/cs2)                   -fc4;
+            double e5=w2*rho*(1.+( ux+uy)/cs2+0.5*( ux+uy)*( ux+uy)/cs4-0.5*usq/cs2)-fc5;
+            double e6=w2*rho*(1.+(-ux+uy)/cs2+0.5*(-ux+uy)*(-ux+uy)/cs4-0.5*usq/cs2)-fc6;
+            double e7=w2*rho*(1.+(-ux-uy)/cs2+0.5*(-ux-uy)*(-ux-uy)/cs4-0.5*usq/cs2)-fc7;
+            double e8=w2*rho*(1.+( ux-uy)/cs2+0.5*( ux-uy)*( ux-uy)/cs4-0.5*usq/cs2)-fc8;
+
+            // Second-order force discretization in velocity space
+            double Fxux=Fx*ux;
+            double Fyuy=Fy*uy;
+            double Fdotu=Fxux+Fyuy;
+            double F0=w0*(-Fdotu/cs2);
+            double F1=w1*( Fx/cs2+Fxux/cs4-Fdotu/cs2);
+            double F2=w1*( Fy/cs2+Fyuy/cs4-Fdotu/cs2);
+            double F3=w1*(-Fx/cs2+Fxux/cs4-Fdotu/cs2);
+            double F4=w1*(-Fy/cs2+Fyuy/cs4-Fdotu/cs2);
+            double F5=w2*(( Fx+Fy)/cs2+( Fx+Fy)*( ux+uy)/cs4-Fdotu/cs2);
+            double F6=w2*((-Fx+Fy)/cs2+(-Fx+Fy)*(-ux+uy)/cs4-Fdotu/cs2);
+            double F7=w2*((-Fx-Fy)/cs2+(-Fx-Fy)*(-ux-uy)/cs4-Fdotu/cs2);
+            double F8=w2*(( Fx-Fy)/cs2+( Fx-Fy)*( ux-uy)/cs4-Fdotu/cs2);
+
             // Collision operator
-            double Omega0=-invtau*(f0-feq0)-invtau*fc0;
-            double Omega1=-invtau*(f1-feq1)-invtau*fc1;
-            double Omega2=-invtau*(f2-feq2)-invtau*fc2;
-            double Omega3=-invtau*(f3-feq3)-invtau*fc3;
-            double Omega4=-invtau*(f4-feq4)-invtau*fc4;
-            double Omega5=-invtau*(f5-feq5)-invtau*fc5;
-            double Omega6=-invtau*(f6-feq6)-invtau*fc6;
-            double Omega7=-invtau*(f7-feq7)-invtau*fc7;
-            double Omega8=-invtau*(f8-feq8)-invtau*fc8;
+            double Omega0=-invtau*(f0-e0);
+            double Omega1=-invtau*(f1-e1);
+            double Omega2=-invtau*(f2-e2);
+            double Omega3=-invtau*(f3-e3);
+            double Omega4=-invtau*(f4-e4);
+            double Omega5=-invtau*(f5-e5);
+            double Omega6=-invtau*(f6-e6);
+            double Omega7=-invtau*(f7-e7);
+            double Omega8=-invtau*(f8-e8);
 
             // Update populations with collision operator
             f0+=Omega0;
@@ -152,25 +203,6 @@ class lattice {
             f6+=(1.-inv2tau)*F6;
             f7+=(1.-inv2tau)*F7;
             f8+=(1.-inv2tau)*F8;
-        }
-
-        /** Add the net external force density with Guo's forcing scheme, p.p 236-237 Kruger's book.
-         * \param[in] tau the relaxation time. */
-        inline void force(double tau) {
-            double Fxux=Fx*ux;
-            double Fyuy=Fy*uy;
-            double Fdotu=Fxux+Fyuy;
-
-            // Second-order force discretization in velocity space
-            F0=w0*(-Fdotu/cs2);
-            F1=w1*( Fx/cs2+Fxux/cs4-Fdotu/cs2);
-            F2=w1*( Fy/cs2+Fyuy/cs4-Fdotu/cs2);
-            F3=w1*(-Fx/cs2+Fxux/cs4-Fdotu/cs2);
-            F4=w1*(-Fy/cs2+Fyuy/cs4-Fdotu/cs2);
-            F5=w2*(( Fx+Fy)/cs2+( Fx+Fy)*( ux+uy)/cs4-Fdotu/cs2);
-            F6=w2*((-Fx+Fy)/cs2+(-Fx+Fy)*(-ux+uy)/cs4-Fdotu/cs2);
-            F7=w2*((-Fx-Fy)/cs2+(-Fx-Fy)*(-ux-uy)/cs4-Fdotu/cs2);
-            F8=w2*(( Fx-Fy)/cs2+( Fx-Fy)*( ux-uy)/cs4-Fdotu/cs2);
         }
 
         /** Update new populations in streaming. */

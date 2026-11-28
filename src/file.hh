@@ -10,14 +10,15 @@
 #include <cmath>
 #include <limits>
 
-/** Open a file, and check the return value to ensure that the operation was successful. */
+/** Open a file, and check the return value to ensure that the operation was successful.
+ * If not successful, print an error message and exit. */
 FILE* safe_fopen(const char* filename,const char* mode);
+
+/** Function for printing fatal error messages and exiting. */
+void fatal_error(const char *p,int code);
 
 /** Read data from a file and check the return value to ensure that the operation was successful.
  * If not successful, print an error message and exit. */
-void fatal_error(const char *p,int code);
-
-/** Function for printing fatal error messages and exiting. */
 void safe_fread(void *ptr,size_t size,size_t count,FILE *fp,const char* p);
 
 #endif

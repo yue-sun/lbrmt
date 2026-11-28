@@ -104,15 +104,15 @@ struct obj_standard : public object {
 
     /** Initialize the class constants, setting the velocity parameters to zero.
      * \param[in] (cx_,cy_) the position of the object center.
-     * \paran[in] cr_ the object length scale. */
+     * \param[in] cr_ the object length scale. */
     obj_standard(double cx_,double cy_,double cr_) :
         cx(cx_), cy(cy_), cr(cr_), obj_ux(0.), obj_uy(0.), omega(0.) {}
 
     /** Initialize the class constants, with nonzero velocity parameters.
      * \param[in] (cx_,cy_) the position of the object center.
-     * \paran[in] cr_ the object length scale.
+     * \param[in] cr_ the object length scale.
      * \param[in] (obj_ux_,obj_uy_) the initial object velocity.
-     * \paran[in] omega_ the initial object angular velocity. */
+     * \param[in] omega_ the initial object angular velocity. */
     obj_standard(double cx_,double cy_,double cr_,double obj_ux_,double obj_uy_,double omega_) :
         cx(cx_), cy(cy_), cr(cr_), obj_ux(obj_ux_), obj_uy(obj_uy_), omega(omega_) {}
 
@@ -138,22 +138,22 @@ struct obj_standard : public object {
 
 /** A class to define a circle that experiences an acceleration in the y direction (e.g. due to gravity). */
 struct obj_circle : public obj_standard {
-    /** The acceleration to apply in the y direction. */
+    /** The force density to apply in the y direction (e.g. the buoyant weight per unit volume). */
     const double grav;
 
     /** Initialize the class constants, setting the velocity parameters to zero.
      * \param[in] (cx_,cy_) the position of the object center.
-     * \paran[in] cr_ the object length scale. 
-     * \paran[in] grav_ the acceleration in the y direction. */
+     * \param[in] cr_ the object length scale. 
+     * \param[in] grav_ the force density in the y direction. */
     obj_circle(double cx_,double cy_,double cr_,double grav_=0.) :
         obj_standard(cx_,cy_,cr_), grav(grav_) {}
 
     /** Initialize the class constants, with nonzero velocity parameters.
      * \param[in] (cx_,cy_) the position of the object center.
-     * \paran[in] cr_ the object length scale.
+     * \param[in] cr_ the object length scale.
      * \param[in] (obj_ux_,obj_uy_) the initial object velocity.
-     * \paran[in] omega_ the initial object angular velocity.
-     * \paran[in] grav_ the acceleration in the y direction. */
+     * \param[in] omega_ the initial object angular velocity.
+     * \param[in] grav_ the force density in the y direction. */
     obj_circle(double cx_,double cy_,double cr_,double obj_ux_,double obj_uy_,double omega_,double grav_=0.) :
         obj_standard(cx_,cy_,cr_,obj_ux_,obj_uy_,omega_), grav(grav_) {}
 
@@ -173,24 +173,24 @@ struct obj_circle : public obj_standard {
 struct obj_ellipse : public obj_standard {
     /** The aspect ratio of the object axis. */
     const double sx,sy;
-    /** The acceleration to apply in the y direction. */
+    /** The force density to apply in the y direction (e.g. the buoyant weight per unit volume). */
     const double grav;
 
     /** Initialize the class constants, setting the velocity parameters to zero.
      * \param[in] (cx_,cy_) the position of the object center.
-     * \paran[in] cr_ the object length scale. 
-     * \paran[in] (sx_,sy_) the axis aspect ratio. 
-     * \paran[in] grav_ the acceleration in the y direction. */
+     * \param[in] cr_ the object length scale. 
+     * \param[in] (sx_,sy_) the axis aspect ratio. 
+     * \param[in] grav_ the force density in the y direction. */
     obj_ellipse(double cx_,double cy_,double cr_,double sx_,double sy_,double grav_=0.) :
         obj_standard(cx_,cy_,cr_), sx(sx_), sy(sy_), grav(grav_) {}
 
     /** Initialize the class constants, with nonzero velocity parameters.
      * \param[in] (cx_,cy_) the position of the object center.
-     * \paran[in] cr_ the object length scale.
-     * \paran[in] (sx_,sy_) the axis aspect ratio. 
+     * \param[in] cr_ the object length scale.
+     * \param[in] (sx_,sy_) the axis aspect ratio. 
      * \param[in] (obj_ux_,obj_uy_) the initial object velocity.
-     * \paran[in] omega_ the initial object angular velocity.
-     * \paran[in] grav_ the acceleration in the y direction. */
+     * \param[in] omega_ the initial object angular velocity.
+     * \param[in] grav_ the force density in the y direction. */
     obj_ellipse(double cx_,double cy_,double cr_,double sx_,double sy_,
         double obj_ux_,double obj_uy_,double omega_,double grav_=0.) :
         obj_standard(cx_,cy_,cr_,obj_ux_,obj_uy_,omega_), sx(sx_), sy(sy_), grav(grav_) {}
@@ -209,22 +209,22 @@ struct obj_ellipse : public obj_standard {
 
 /** A class to define a square that experiences an acceleration in the y direction (e.g. due to gravity). */
 struct obj_square : public obj_standard {
-    /** The acceleration to apply in the y direction. */
+    /** The force density to apply in the y direction (e.g. the buoyant weight per unit volume). */
     const double grav;
 
     /** Initialize the class constants, setting the velocity parameters to zero.
      * \param[in] (cx_,cy_) the position of the object center.
-     * \paran[in] cr_ the object length scale. 
-     * \paran[in] grav_ the acceleration in the y direction. */
+     * \param[in] cr_ the object length scale. 
+     * \param[in] grav_ the force density in the y direction. */
     obj_square(double cx_,double cy_,double cr_,double grav_=0.) :
         obj_standard(cx_,cy_,cr_), grav(grav_) {}
 
     /** Initialize the class constants, with nonzero velocity parameters.
      * \param[in] (cx_,cy_) the position of the object center.
-     * \paran[in] cr_ the object length scale.
+     * \param[in] cr_ the object length scale.
      * \param[in] (obj_ux_,obj_uy_) the initial object velocity.
-     * \paran[in] omega_ the initial object angular velocity.
-     * \paran[in] grav_ the acceleration in the y direction. */
+     * \param[in] omega_ the initial object angular velocity.
+     * \param[in] grav_ the force density in the y direction. */
     obj_square(double cx_,double cy_,double cr_,double obj_ux_,double obj_uy_,double omega_,double grav_=0.) :
         obj_standard(cx_,cy_,cr_,obj_ux_,obj_uy_,omega_), grav(grav_) {}
 
@@ -243,14 +243,14 @@ struct obj_square : public obj_standard {
 /** A class to define a triangle that experiences an acceleration in the y direction (e.g. due to gravity). */
 struct obj_triangle : public obj_standard {
     public:
-        /** The acceleration to apply in the y direction. */
+        /** The force density to apply in the y direction (e.g. the buoyant weight per unit volume). */
         const double grav;
 
         /** Initialize the class constants, setting the velocity parameters to zero.
          * \param[in] (cx_,cy_) the position of the object center.
-         * \paran[in] cr_ the object length scale. 
-         * \paran[in] theta the object angle. 
-         * \paran[in] grav_ the acceleration in the y direction. */
+         * \param[in] cr_ the object length scale. 
+         * \param[in] theta the object angle. 
+         * \param[in] grav_ the force density in the y direction. */
         obj_triangle(double cx_,double cy_,double cr_,double theta,double grav_=0.) :
             obj_standard(cx_,cy_,cr_*0.5), grav(grav_) {
                 for(int i=0;i<3;i++) {
@@ -385,11 +385,11 @@ struct obj_smooth_rotor : public object {
             Y=-x*srot+y*crot;
         }
 
-        /** Inverse the translation by the (cx,cy) vector and rotation in the initialization.
+        /** Invert transform(): undo the rotation by rot, then the translation by (cx,cy).
          * \param[in] (X,Y) the coordinates of the reference map.
          * \param[out] (xx,yy) the coordinates of the reference map in the global space. */
         virtual void inverse_transform(double X,double Y,double &xx,double &yy) {
-            xx=X*cth-Y*sth+cx;yy=X*sth+Y*cth+cy;
+            xx=X*crot-Y*srot+cx;yy=X*srot+Y*crot+cy;
         }
 
         /** Level set function to define specific geometry.
@@ -442,30 +442,40 @@ struct obj_seven_point : public object {
         const double cr;
         /** The radius over which to apply the pivoting force. */
         const double piv_r;
+        /** The fixed rotation angle of the star's reference shape. */
+        const double rot;
         /** Half of the maximum theta value to spin the star to. */
         const double th_max;
         /** The angular velocity of the applied spinning term. */
         const double omega;
 
-        obj_seven_point(double cx_,double cy_,double cr_,double piv_r_,
+        /** Construct a seven-pointed star.
+         * \param[in] (cx_,cy_) the position of the star center.
+         * \param[in] cr_ the distance from the center to the star tips.
+         * \param[in] piv_r_ the radius over which to apply the pivoting force.
+         * \param[in] rot_ the fixed rotation angle of the reference shape.
+         * \param[in] th_max_ half of the maximum theta value to spin the star to.
+         * \param[in] omega_ the angular velocity of the applied spinning term. */
+        obj_seven_point(double cx_,double cy_,double cr_,double piv_r_,double rot_,
             double th_max_,double omega_) :
-            cx(cx_), cy(cy_), cr(cr_), piv_r(piv_r_), th_max(th_max_), omega(omega_) {}
+            cx(cx_), cy(cy_), cr(cr_), piv_r(piv_r_), rot(rot_), th_max(th_max_), omega(omega_),
+            crot(cos(rot)), srot(sin(rot)) {}
 
         /** Calculate the initial reference map at a position, applying a translation by the (cx,cy) vector,
-         * and applying a rotation.
+         * and applying the fixed rotation by rot.
          * \param[in] (x,y) the position to consider.
          * \param[out] (X,Y) the coordinates of the reference map. */
         virtual void transform(double x,double y,double &X,double &Y) {
             x-=cx;y-=cy;
-            X=x*cth+y*sth;
-            Y=-x*sth+y*cth;
+            X=x*crot+y*srot;
+            Y=-x*srot+y*crot;
         }
 
-        /** Inverse the translation by the (cx,cy) vector and rotation in the initialization.
+        /** Invert transform(): undo the rotation by rot, then the translation by (cx,cy).
          * \param[in] (X,Y) the coordinates of the reference map.
          * \param[out] (xx,yy) the coordinates of the reference map in the global space. */
         virtual void inverse_transform(double X,double Y,double &xx,double &yy) {
-            xx=X*cth-Y*sth+cx;yy=X*sth+Y*cth+cy;
+            xx=X*crot-Y*srot+cx;yy=X*srot+Y*crot+cy;
         }
 
         /** Level set function to define specific geometry.
@@ -490,6 +500,10 @@ struct obj_seven_point : public object {
         double cth;
         /** The sine of the current angle of the spinner. */
         double sth;
+        /** The cosine of the fixed rotation angle of the reference shape. */
+        double crot;
+        /** The sine of the fixed rotation angle of the reference shape. */
+        double srot;
 };
 
 #endif

@@ -1,0 +1,7 @@
+objs/file.o: src/file.cc src/file.hh
+objs/convert_cfg.o: src/convert_cfg.cc src/convert_cfg.hh src/file.hh
+objs/object.o: src/object.cc src/obj_field.hh src/object.hh
+objs/lbrmt_2d.o: src/lbrmt_2d.cc src/flow_model.hh src/lbrmt_2d.hh src/file.hh \
+ src/lattice.hh src/ref_map.hh src/obj_field.hh src/object.hh \
+ src/frame_io.hh src/convert_unit.hh
+objs/frame_io.o: src/frame_io.cc src/frame_io.hh src/file.hh

@@ -14,17 +14,20 @@
 /** The size of the temporary buffer for parsing the input file. */
 const int cfg_buf_size=512;
 
+/** Separators of the entries on a line; with \r, CRLF files parse like LF ones. */
+const char cfg_delimiters[]=" \t\r\n";
+
 /** Load .cfg file and convert input texts into simulation parameters. */
-void convert_cfg(const char* infile,char* &outdir,char* &outdir_mmap,
+void convert_cfg(const char* infile,char* &outdir,
     int &niters,int &nout,int &nx,int &ny,double &epsilon,int &bctype,
     double &rho_f,double &Re,double &tau,double &nu_ph,
-    double &ux0,double &uy0,double &fx_fluid_ph,double &fy_fluid_ph,
-    double &dx, double &dt,double &C_rho,int &nobjs);
+    double &ux0,double &uy0,double &fx_fluid_ph,
+    double &Cx,int &nobjs,int &ncheckpoint,int &ncheckpoint_keep);
 
-/** Load .cfg file and convert input texts into simulation parameters.
+/** Load .cfg file and convert input texts into simulation parameters
  * for solid objects. */
 void convert_solid_cfg(const char* infile,int &obj_type,double &rho_s,
-    double &G,double &cx,double &cy,double &cr);
+    double &G_dim,double &cx,double &cy,double &cr,double &drive_period);
 
 /** Find the next token in a string and interpret it as a double precision
  * floating point number. If none is availble, it gives an error message. */
@@ -47,8 +50,11 @@ char* next_token(int ln);
 /** Check that there are no subsequent values. */
 void check_no_more(int ln);
 
-/** Check that a parameter is a valid positive value. */
+/** Check that a parameter has been set and is not negative. */
 void check_invalid(double val,const char *p);
+
+/** Check that a parameter that may be negative has been set. */
+void check_set(double val,const char *p);
 
 /** Generate a random double between two doubles. */
 double rand_ab(double a,double b);

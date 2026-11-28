@@ -46,3 +46,12 @@ objs
 
 # macOS specific
 .DS_Store
+
+# Python environment (managed by uv; uv.lock is tracked)
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+
+# Local diagnostic scripts and regression outputs
+/scratch/
+/tests/out/

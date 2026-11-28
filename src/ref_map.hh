@@ -14,24 +14,30 @@ class ref_map {
         double phi;
         /** Extrapolation layer index, also used to label solid or fluid. */
         int cc;
-        /** Blur zone half-width. */
-        double epsilon;
         /** Object ID. */
         int id;
         /** Determinant of deformation gradient, det(F), i.e. solid volume. */
-        double detF,invdetF;
-        /** Extrapolation reset flag. */
-        int extrap_reset;
+        double detF;
+        /** Solid fraction. */
+        double lambda;
+
+        /** Blur zone half-width, the same for every entry (set_blur_zone()). */
+        static double epsilon;
 
         /** Instantiate class object. */
         ref_map() {}
-        ref_map(double X_,double Y_,double phi_,int id_,double epsilon_) :
+        ref_map(double X_,double Y_,double phi_,int id_) :
             X(X_), Y(Y_), cX(0.), cY(0.), phi(phi_), cc(phi<0.?0:-1),
-            epsilon(epsilon_), id(id_), detF(1.), extrap_reset(0),
-            tf1(0.5/epsilon), tf2(0.5/M_PI), tf3(M_PI/epsilon), lambda(trans_func(phi)) {}
+            id(id_), detF(1.), lambda(trans_func(phi)) {}
 
-        /** Destroy function. */
-        virtual ~ref_map() {}
+        /** Set the blur zone half-width and the transition function's constants of every entry.
+         * \param[in] epsilon_ the blur zone half-width. */
+        static void set_blur_zone(double epsilon_) {
+            epsilon=epsilon_;
+            tf1=0.5/epsilon;
+            tf2=0.5/M_PI;
+            tf3=M_PI/epsilon;
+        }
 
         /** Update reference map components. */
         inline void update() {
@@ -44,8 +50,8 @@ class ref_map {
             lambda=trans_func(phi);
         }
 
-        /** Calculate the smoothed Heaviside transition function.
-         * 0: fully solid, 1: fully fluid.
+        /** Calculate the smoothed Heaviside transition function, i.e. the solid fraction.
+         * 1: fully solid, 0: fully fluid.
          * \param[in] x the function argument.
          * \return the function value. */
         inline double trans_func(double x) {
@@ -63,11 +69,7 @@ class ref_map {
 
     private:
         /** Constants that appear in the transition function calculations. */
-        double tf1,tf2,tf3;
-
-    public:
-        /** Solid fraction. */
-        double lambda;
+        static double tf1,tf2,tf3;
 };
 
 #endif

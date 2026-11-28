@@ -7,14 +7,17 @@
 
 #include "convert_cfg.hh"
 #include "convert_unit.hh"
+#include "driver_flags.hh"
 #include "lbrmt_2d.hh"
 #include "omp.h"
 
 int main(int argc,char **argv) {
-    // Check for the correct number of command-line arguments
-    if(argc!=2&&(argc!=3||strcmp(argv[1],"-m")!=0)) {
-        fputs("Syntax: ./sim_fsi_mix [-m] <input_file>\n\n"
+    // Read the optional flags and check the number of command-line arguments
+    bool pass_mach,resume;
+    if(!parse_driver_flags(argc,argv,pass_mach,resume)) {
+        fputs("Syntax: ./sim_fsi_mix [-m] [-r] <input_file>\n\n"
               "-m pass Mach number limit\n"
+              "-r resume from the newest checkpoint of the output directory\n"
               "The input file should have a '.cfg' suffix\n",stderr);
         return 1;
     }
@@ -22,9 +25,8 @@ int main(int argc,char **argv) {
     // Read in the parameters from the input file
     char* infile=argv[argc-1];
     char* outdir=NULL;       // Output directory name
-    char* outdir_mmap=NULL;  // Output multimaps directory name
     int niters;              // Number of total simulation iterations
-    int nout;                // Number of output frames
+    int nout;                // Number of output frames after the initial one
     int nx;                  // Number of grid points in x direction
     int ny;                  // Number of grid points in y direction
     double epsilon;          // Blur zone half-width
@@ -36,41 +38,27 @@ int main(int argc,char **argv) {
     double ux0;              // Initial fluid velocity in x direction
     double uy0;              // Initial fluid velocity in y direction
     double fx_fluid_ph;      // Physical fluid force density in x direction
-    double fy_fluid_ph;      // Physical fluid force density in y direction
-    double dx;               // Physical grid spacing
-    double dt;               // Physical timestep
-    double C_rho;            // Density scale (benchmark dimensionless to physical)
+    double Cx;               // Length scale (benchmark dimensionless to physical)
     int nobjs;               // Number of solid objects
-    convert_cfg(infile,outdir,outdir_mmap,niters,nout,nx,ny,epsilon,bctype,
-        rho_f,Re,tau,nu_ph,ux0,uy0,fx_fluid_ph,fy_fluid_ph,dx,dt,C_rho,nobjs);
+    int ncheckpoint;         // Frames between checkpoints (0: none)
+    int ncheckpoint_keep;    // Number of checkpoints kept (0: all)
+    convert_cfg(infile,outdir,niters,nout,nx,ny,epsilon,bctype,
+        rho_f,Re,tau,nu_ph,ux0,uy0,fx_fluid_ph,Cx,nobjs,ncheckpoint,ncheckpoint_keep);
 
     // Set up LB simulation parameters
-    double L=fmin(nx,ny);           // Characteristic length scale
+    double dx=Cx/ny;                // Physical grid spacing
+    double ratio=double(nx)/ny;     // Domain aspect ratio
+    double L=ny;                    // Characteristic length scale
     double c=sqrt(1./3);            // LB speed of sound
     double cs2=1./3;                // LB speed of sound squared
     double nu=cs2*(tau-0.5);        // LB kinematic viscosity
-
-    // Determine dt or tau based on input
-    // nu_ph = cs^2 * (tau - 0.5) dx^2 / dt
-    if(tau==0.) {
-        // Determine tau based on dt and nu_ph
-        nu=nu_ph/dx/dx*dt;        // LB kinematic viscosity
-        tau=nu/cs2+0.5;
-    } else if (dt==0. && tau>0.5) {
-        // Determine dt based on tau and nu_ph
-        dt=nu/nu_ph*dx*dx;        // Physical timestep
-    }
-    
+    double dt=nu/nu_ph*dx*dx;       // Physical time spacing in fluid
     double umax_ph=Re*nu_ph/(L*dx); // Physical umax in fluid
     double umax=Re*nu/L;            // LB umax in fluid
     double Ma=umax/c;               // LB Mach number
 
-    if(Ma>0.3 && strcmp(argv[1],"-m")!=0) {
+    if(Ma>0.3&&!pass_mach) {
         printf("Error: Compressible Mach number %g is too large (Ma*>0.3).\n",Ma);
-        return -1;
-    }
-    if(tau<=0.5 && strcmp(argv[1],"-m")!=0) {
-        printf("Error: Relaxation time tau = %g is too small (tau*>0.5).\n",tau);
         return -1;
     }
 
@@ -136,28 +124,35 @@ int main(int argc,char **argv) {
         // Read in the parameters from the input file for solid objects
         int obj_type; // Solid geometry type
         double rho_s; // Dimensionless solid density
-        double G;     // Dimensionless solid shear modulus
+        double G_dim; // Dimensionless solid shear modulus
         double cx;    // Dimensionless center of solid object in x direction
         double cy;    // Dimensionless center of solid object in y direction
         double cr;    // Dimensionless size of solid object
-        convert_solid_cfg(infile,obj_type,rho_s,G,cx,cy,cr);
-
-        double C_G=C_rho*dx*dx/dt/dt; // Conversion factor of small-strain shear modulus
-        double C_g=dx/dt/dt;          // Conversion factor of force density
-        double grav=convert_set_force(rho_f,rho_s,C_g);
-        bool set_velocity=false;
-        
-        // Check timestep stability
-        double dt1=sqrtl(rho_s/G)*dx;
-        if(dt>dt1 && strcmp(argv[1],"-m")!=0) {
-            printf("Error: Timestep is larger than shear wave limit (dt_I = %g).\n",dt1);
-            return -1;
+        double drive_period; // Actuation period of a driven solid in LB steps (NaN if not set)
+        convert_solid_cfg(infile,obj_type,rho_s,G_dim,cx,cy,cr,drive_period);
+        // No solid built here is driven, so an actuation period would have no effect
+        if(drive_period==drive_period) {
+            fputs("Error: drive_period is only used by driven solids (sim_fsi obj_type 4, 5 and 6, and sim_rotate), which sim_mix does not build\n",stderr);
+            exit(1);
         }
 
-        object *os;
+        double C_rho=1000.0;          // Conversion factor of density
+        double C_G=C_rho*dx*dx/dt/dt; // Conversion factor of small-strain shear modulus
+        double C_g=dx/dt/dt;          // Conversion factor of force density
+        double G_ph=G_dim*C_rho;      // Physical solid shear modulus
+        double grav=convert_set_force(rho_f,rho_s,C_g);
+        bool set_velocity=false;
+
+        object *os=NULL;
         mat_const *one_mc;
         // Create object based on solid type and get obj_type text string
         std::string objtext;
+        // Only two layouts are built: 100 circles, or 22*11+44*6=506 ellipses requested as nobjs 500
+        if(!((nobjs==100&&obj_type==0)||(nobjs==500&&obj_type==7))) {
+            fprintf(stderr,"Error: sim_mix builds nobjs 100 with obj_type 0 (circles) or nobjs 500 with obj_type 7\n"
+                           "(506 ellipses), not nobjs %d with obj_type %d\n",nobjs,obj_type);
+            exit(1);
+        }
 
         // Small mixing example objects = 100
         if(nobjs==100) {
@@ -174,7 +169,7 @@ int main(int argc,char **argv) {
                     }
                     objs.push_back(os);
                     // Assign material constants
-                    one_mc=new mat_const(convert_G(G,C_G),rho_s,set_velocity);
+                    one_mc=new mat_const(convert_G(G_ph,C_G),rho_s,set_velocity);
                     mc.push_back(one_mc);
                 }
             }
@@ -191,7 +186,7 @@ int main(int argc,char **argv) {
                     }
                     objs.push_back(os);
                     // Assign material constants
-                    one_mc=new mat_const(convert_G(G,C_G),rho_s,set_velocity);
+                    one_mc=new mat_const(convert_G(G_ph,C_G),rho_s,set_velocity);
                     mc.push_back(one_mc);
                 }
             }
@@ -211,7 +206,7 @@ int main(int argc,char **argv) {
                     }
                     objs.push_back(os);
                     // Assign material constants
-                    one_mc=new mat_const(convert_G(G,C_G),rho_s,set_velocity);
+                    one_mc=new mat_const(convert_G(G_ph,C_G),rho_s,set_velocity);
                     mc.push_back(one_mc);
                 }
             }
@@ -229,7 +224,7 @@ int main(int argc,char **argv) {
                     }
                     objs.push_back(os);
                     // Assign material constants
-                    one_mc=new mat_const(convert_G(G,C_G),rho_s,set_velocity);
+                    one_mc=new mat_const(convert_G(G_ph,C_G),rho_s,set_velocity);
                     mc.push_back(one_mc);
                 }
             }
@@ -237,42 +232,51 @@ int main(int argc,char **argv) {
         }
 
         // Print simulation parameters for solid objects
-        printf("shear wave timestep limit               dt_I:          %g\n"
-               "solid geometry type                     obj_type:      %s\n"
-               "dimensionless solid density             rho_s          %g\n"
-               "dimensionless solid shear modulus       G:             %g\n"
+        printf("solid geometry type                     obj_type:      %s\n"
+               "number of solid objects created         nobjs:         %d\n"
+               "dimensionless solid density             rho_s          1.25 upper, 0.83 lower\n"
+               "dimensionless solid shear modulus       G_dim:         %g\n"
                "length scale of solid object            cr:            %g\n"
                "==========================================================================\n",
-               dt1,objtext.c_str(),rho_s,G,cr);
+               objtext.c_str(),nobjs,G_dim,cr);
     }
 
     // Create the solver
-    lbrmt_2d fsi(rho_f,Re,tau,epsilon,nx,ny,0.,nx,0.,ny,bctype,nobjs,outdir,outdir_mmap);
+    lbrmt_2d fsi(rho_f,Re,tau,epsilon,nx,ny,0.,ratio*L,0.,L,bctype,nobjs,outdir);
     // Add solid objects
     for(int k=0;k<nobjs;k++) fsi.add_object(objs[k],mc[k],k);
     // Initialize
     fsi.initialize(rho_f,ux0,uy0,bctype,fx_fluid,fy_fluid);
+    // Checkpoints every ncheckpoint frames, and with -r the resume from the newest one
+    fsi.checkpoint_interval=ncheckpoint;
+    fsi.checkpoint_keep=ncheckpoint_keep;
+    if(resume) {
+        int fr=fsi.latest_checkpoint(nout);
+        if(fr<0) {
+            fprintf(stderr,"No checkpoint ck_NNNN.bin in %s to resume from\n",outdir);
+            return 1;
+        }
+        fsi.read_checkpoint(fr);
+        printf("Resuming from checkpoint %d at step %d\n",fr,fsi.resume_step);
+    }
     // Start measuring time
     printf("Start simulation:\n");
     struct timespec wall_begin,wall_end;
-    clock_gettime(CLOCK_REALTIME, &wall_begin);                       // Begin wall time
+    clock_gettime(CLOCK_MONOTONIC,&wall_begin);                       // Begin wall time
     clock_t cpu_begin=clock();                                        // Begin CPU clock tick
     // Run simulaton
-    fsi.solve(niters,nout+1,bctype,fx_fluid,fy_fluid);
+    fsi.solve(niters,nout,bctype,fx_fluid,fy_fluid);
     // Run simulaton with timing
-    // fsi.solve_time(niters,nout+1,bctype,fx_fluid,fy_fluid);
+    // fsi.solve_time(niters,nout,bctype,fx_fluid,fy_fluid);
     // Stop measuring time and calculate the elapsed time
-    clock_gettime(CLOCK_REALTIME,&wall_end);                          // End wall time
+    clock_gettime(CLOCK_MONOTONIC,&wall_end);                         // End wall time
     clock_t cpu_end=clock();                                          // End CPU clock tick
     long seconds=wall_end.tv_sec-wall_begin.tv_sec;
     long nanoseconds=wall_end.tv_nsec-wall_begin.tv_nsec;
     double wall_time=seconds+nanoseconds*1e-9;                        // Wall time
     double cpu_time=double(cpu_end-cpu_begin)/double(CLOCKS_PER_SEC); // CPU time
-    int num_threads;
-#pragma omp parallel
-    {
-        num_threads=omp_get_num_threads();
-    }
+    // Number of threads that the parallel regions use
+    int num_threads=omp_get_max_threads();
            
     printf("End simulation successfully!\n"
            "==========================================================================\n"
@@ -287,5 +291,4 @@ int main(int argc,char **argv) {
         delete mc[k];
     }
     delete [] outdir;
-    delete [] outdir_mmap;
 }
