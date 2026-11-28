@@ -13,6 +13,19 @@ Yue Sun and Chris H. Rycroft, *A fully-integrated lattice Boltzmann method for f
 </p>
 
 
+## 📢 Update since November 2026
+
+We recently ran a full audit of the code, thanks to [Claude Code](https://claude.com/claude-code). The updates below fix C++ bugs (uninitialized memory, overflowing arrays, data races between threads) and the slowdown in multithreading:
+
+- ⚡ **Faster:** on 6 threads, the examples run 4 times faster than the code of the paper with one solid (`fsi_ldc`, `fsi_settle`) and 14 times faster with 100 solids (`fsi_mix`).
+- 💾 **Smaller output, restartable runs:** each frame is one compressed binary file, 5 to 8 times smaller than the text files, and a run can write checkpoints and resume from them (`-r`).
+- 🛡️ **Safer runs:** the config files are checked for missing, misspelled and malformed values, and a run that goes wrong (non-finite values, a folded reference map) stops with a message instead of writing frames of NaN.
+- 🎬 **Rendering:** `utils/render.py` makes the vorticity and stress videos, the diagnostics and stills of a run, in parallel.
+- ✅ **Tested:** `make regress` checks that a change leaves the results bitwise unchanged.
+
+The code of the JCP paper is kept on the branch [`jcp-2025`](https://github.com/yue-sun/lbrmt/tree/jcp-2025). We're currently working on an improved LBRMT for larger density and stiffness differences between solids and fluids. Stay tuned!
+
+
 ## 🌊 What is LBRMT?
 
 The LBRMT is designed to simulate fluid–structure interaction (FSI).
@@ -51,7 +64,7 @@ cd lbrmt
 make
 ```
 Now your executables should be in the `build/` and ready to run!
-> ⚠️ **GCC**: If you're a Mac user, make sure your `GCC` is in `/opt/homebrew/bin/gcc` when you type `which gcc`. Also, adjust the `GCC` version in the `Makefile` according to your `GCC` version.
+> ⚠️ **GCC**: The `Makefile` uses the newest `GCC` it finds (on macOS, Homebrew's: `brew install gcc`); to choose one, run e.g. `make cxx="g++-15 -fopenmp"`. On macOS, also install `libomp` (`brew install libomp`), which makes multithreading much faster. The code needs `zlib` for its output files (preinstalled on macOS; `zlib1g-dev` on Ubuntu).
 
 ### 🆒 Examples
 
@@ -71,6 +84,7 @@ lbrmt
 │   │   fsi_rotate.cfg  # 4 anchored rotors rotating
 │   │   fsi_settle.cfg  # 1 solid settling or floating
 │   └───fsi_mix.cfg     # 100 solids mixing
+└───tests # bitwise regression test (make regress)
 └───utils # scripts for visualization and data processing
 ```
 
@@ -78,7 +92,18 @@ The benchmark example (Section 4.1) of a soft solid in lid-driven cavity can be 
 ```shell
 OMP_NUM_THREADS=2 build/sim_fsi sims/fsi_ldc.cfg
 ```
-The config file specifies the simulation parameters, such as domain size, geometric and material properties for the solid, and physical properties for the fluid. The code will create a directory called `fsi_ldc.out` for the simulation output under the `sims/` directory. To process the output data, navigate to the `utils` directory and there are Python scripts and notebooks to postprocess for data analysis and visualization.
+The config file specifies the simulation parameters, such as domain size, geometric and material properties for the solid, and physical properties for the fluid. The code will create a directory called `fsi_ldc.out` for the simulation output under the `sims/` directory, with one compressed binary file per frame, `fr_NNNN.bin`.
+
+To render the vorticity and stress videos, the diagnostics and stills of a run (with [uv](https://docs.astral.sh/uv/) and `ffmpeg` installed):
+```shell
+uv run python utils/render.py sims/fsi_ldc.cfg
+```
+The results go to `sims/results/fsi_ldc/`. To read the frames in your own Python scripts, use `read_frame()` of `utils/lbrmt_frame.py`; the notebook `utils/viz_lbrmt.ipynb` and `utils/utils_lbrmt.py` show more postprocessing.
+
+To write checkpoints every `N` frames, add `ncheckpoint N` to the config file; rerun with `-r` to resume from the newest one:
+```shell
+OMP_NUM_THREADS=2 build/sim_fsi -r sims/fsi_ldc.cfg
+```
 
 To modify the simulation domain size or solid/fluid properties, modify the `*.cfg` files.
 
@@ -93,7 +118,7 @@ OMP_NUM_THREADS=(num_threads) build/(your_exec) sims/(your_sim).cfg
 
 - [ ] Solids at wall boundaries: Currently can only handle `bctype==3` (fully no-slip box); other wall boundary conditions will be added
 - [ ] Consolidate executables
-- [ ] Make the entire extrapolation routine parallel
+- [x] Make the entire extrapolation routine parallel
 - [ ] Simulate microswimmers
 
 
